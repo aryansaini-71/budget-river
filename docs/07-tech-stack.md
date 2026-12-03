@@ -69,3 +69,11 @@ GEMINI_API_KEY=                    # server only, paid tier
 - **Stripe Financial Connections (Canada)**: listed at CA$0.50 per institution per account holder per month for transactions.
 - **Flinks**: starts at $500/month with a 1-year term — not for this project.
 Design so a sync provider just inserts rows into `transactions` with `source = 'sync'`; nothing else changes.
+
+## Auth setup (Supabase dashboard)
+- Sign-in is email magic link only for now. Code: `src/app/(auth)/sign-in/`, `src/app/auth/confirm/route.ts`, `src/lib/db/`.
+- Authentication → URL Configuration: Site URL = the main site; Redirect URLs list every origin (`http://localhost:3000/**`, `https://budget-river.vercel.app/**`).
+- Recommended Magic Link email template link (works from any browser or mail app):
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/river`
+  The default `{{ .ConfirmationURL }}` gives a `?code=` link that only works in the browser that asked for it. `/auth/confirm` handles both.
+- Vercel needs `ENABLE_EXPERIMENTAL_COREPACK=1` so it uses the pnpm version pinned in `package.json`.
