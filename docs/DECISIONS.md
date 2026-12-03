@@ -17,3 +17,4 @@ Append-only. Format: `date | decision | decided by | why`
 | 2026-12-03 | Visual metaphor: river; each month = one level | Aryan | Shows a paycheck plan literally |
 | 2026-12-03 | Onboarding: statement → last-month report → income → fixed expenses → accounts & cards → debts | Aryan (order proposed by Planner) | Statement pre-fills the forms |
 | 2026-12-03 | Never store full account/card numbers or statement files | Planner | Security and privacy |
+| 2026-12-03 | No Docker / no local Supabase (`supabase start`). Development uses a hosted Supabase **free-tier** project; migrations are pushed with `supabase db push`, types generated from the linked project | Aryan | Doesn't want Docker on his PC. Trade-off: RLS tests run against a hosted project, so use a separate dev/test project, never production data |
