@@ -57,21 +57,21 @@ describe("Step 4 — base paychecks feed the pool", () => {
 });
 
 describe("Step 4 — cash flow", () => {
-  it("worked example: pool path from $1,200, never negative, ends at $1,200", () => {
+  it("worked example: pool path from $1,420, never negative, ends at $1,420", () => {
     const input = workedExample();
     const r = simulatePool(input.poolStartCents, planBasePaychecks(input), poolDebitsInMonth(input));
     expect(r.timeline.map((t) => `${t.date} ${t.balanceCents}`)).toEqual([
-      "2027-01-01 53175",
-      "2027-01-05 21175",
-      "2027-01-08 64350",
-      "2027-01-10 62650",
-      "2027-01-15 99825",
-      "2027-01-20 85825",
-      "2027-01-22 129000",
-      "2027-01-25 120000",
+      "2027-01-01 75175",
+      "2027-01-05 43175",
+      "2027-01-08 86350",
+      "2027-01-10 84650",
+      "2027-01-15 121825",
+      "2027-01-20 107825",
+      "2027-01-22 151000",
+      "2027-01-25 142000",
     ]);
-    expect(r.lowest).toEqual({ date: "2027-01-05", balanceCents: 21175 });
-    expect(r.endCents).toBe(120000);
+    expect(r.lowest).toEqual({ date: "2027-01-05", balanceCents: 43175 });
+    expect(r.endCents).toBe(142000);
     expect(r.topUps).toEqual([]);
     expect(r.dryWarnings).toEqual([]);
   });

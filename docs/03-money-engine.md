@@ -72,13 +72,13 @@ Simulate the month day by day. Order within a day: paycheck credits first, then 
 
 ### Required pool start
 `requiredPoolStart(month)` = the smallest starting pool that keeps the pool ≥ 0 all month. Compute: run Step 4 from `pool = 0` with no top-ups and take `max(0, −lowestBalance)`.
-For the worked example: lowest running balance from 0 is −988.25 on Jan 5 → `requiredPoolStart = 98825` ($988.25). The example's $1,200 start is above it, so no gap.
+For the worked example: lowest running balance from 0 is −988.25 on Jan 5 → `requiredPoolStart = 98825` ($988.25). The example's $1,420 start is above it, so no gap.
 Used for the month-start `poolShort` warning ("Your bills pool is $X short for this month's early bills"), a real risk this month.
 
 ### Pool target and pool build (Planner update 5)
 Months differ: a month whose first bills come before its first payday needs a bigger starting pool.
 - `poolTargetCents = max(requiredPoolStart(m))` for m = this month … +11. Recomputed (and stored) whenever pay schedules, bills or essentials change. Yearly bills stay out (they use their own set-aside). One-off paycheck overrides and unpaid bills are ignored.
-- **Pool build, every month:** if `poolStartCents < poolTargetCents`, `build = poolTarget − poolStart` is spread over that month's base paychecks (`ceil` each, the last takes the rest) and added to each one's reserve. It comes out of the remainder **before** the split, so it lowers X. Order of claims on a base paycheck: unpaid-bill catch-up → R (+ carried shortfall) → pool build → X. If a paycheck can't cover its part of the build, that part is simply not built (it isn't carried); next month's build picks it up.
+- **Pool build, every month:** if `poolStartCents < poolTargetCents`, `build = poolTarget − poolStart` is spread over that month's base paychecks (`ceil` each, the last takes the rest) and added to each one's reserve. It comes out of the remainder **before** the split, so it lowers X. Order of claims on a base paycheck: unpaid-bill catch-up → R (+ carried shortfall) → pool build → X. If a paycheck can't cover its part of the build, that part is simply not built (it isn't carried); next month's build picks it up (confirmed, Planner update 6).
 - Month-start warnings: `poolShort` when `poolStartCents < requiredPoolStart(month)`; otherwise the softer `poolBuilding` ("Building your bills pool: $X to go") when `poolStartCents < poolTargetCents`.
 - Shown in onboarding step 7 ("Keep about $X set aside for bills") and in the "bills pool" channel sheet.
 - Worked example (Jan–Dec 2027): `poolTarget = 142000` ($1,420.00). May and August need it: rent (1st) and car loan (5th) both come before the first Friday payday.
@@ -173,9 +173,8 @@ Weekly pay **$700.00** on Fridays. Month: **January 2027** (Fridays: 1, 8, 15, 2
 
 - `F = 212700` cents → `R = ceil(212700 / 4) = 53175` ($531.75)
 - Essentials per paycheck = `40000 / 4 = 10000`
-- Pool starts at `120000` ($1,200). Cash flow: Jan 1 → 531.75 · Jan 5 → 211.75 (lowest) · Jan 8 → 643.50 · Jan 10 → 626.50 · Jan 15 → 998.25 · Jan 20 → 858.25 · Jan 22 → 1,290.00 · Jan 25 → 1,200.00. Never negative → no timing gap. Ends at $1,200 — ready for Feb 1 rent.
+- Pool starts at `142000` ($1,420.00 = `poolTarget`, the steady state). Cash flow: Jan 1 → 751.75 · Jan 5 → 431.75 (lowest) · Jan 8 → 863.50 · Jan 10 → 846.50 · Jan 15 → 1,218.25 · Jan 20 → 1,078.25 · Jan 22 → 1,510.00 · Jan 25 → 1,420.00. Never negative → no timing gap. Ends at $1,420, so no pool build is needed.
 - Remainder `X = 70000 − 53175 = 16825` ($168.25)
-- **Pool target:** `poolTarget = 142000` ($1,420). The numbers below assume the pool is already at its target (start $1,420), as the unit tests do. Starting at the example's $1,200 instead, January builds `22000`: `5500` per base paycheck, so January's `X = 11325`, and the pool ends at $1,420. Starting at exactly $988.25, January builds `10794 × 3 + 10793` and February 2027 (needs $1,100) doesn't open short.
 
 **While the pond fills** (pond starts at $0, target $1,000):
 `fun = 3365` · `Y = 13460` → all to pond. Pond full after 7 full paychecks (94220) + 5780 on the 8th.
@@ -191,8 +190,29 @@ Weekly pay **$700.00** on Fridays. Month: **January 2027** (Fridays: 1, 8, 15, 2
 
 Jan 29 (5th Friday) = bonus wave → $700.00 to #1 debt.
 
+## Second example: building the pool (must pass as a unit test)
+Same inputs, but the pool starts at **$1,200.00** (`120000`), below `poolTarget = 142000`.
+- Gap `142000 − 120000 = 22000` over 4 base paychecks → **`5500` each**, added to the reserve: `53175 + 5500 = 58675`
+- `X = 70000 − 58675 = 11325` ($113.25) per base paycheck in January 2027
+- Month-start warning: "Building your bills pool: $220.00 to go" (not "pool short": $1,200 ≥ `requiredPoolStart` 98825)
+- The pool ends January at `142000` ($1,420.00); from February it's the steady state above
+
+**Once the pond is full**, every January base paycheck:
+| Channel | Cents | $ |
+|---|---|---|
+| Bills reserve (incl. pool build 5500) | 58675 | 586.75 |
+| Extra debt (→ #1) | 5662 | 56.62 |
+| Savings | 3398 | 33.98 |
+| Fun | 2265 | 22.65 |
+| **Total** | **70000** | **700.00** |
+
+(`fun = floor(11325 × 20%) = 2265`, `Y = 9060`, `extra debt = floor(9060 × 5/8) = 5662`, `savings = 3398`.)
+
+Also tested: starting at exactly $988.25, January builds `10794 × 3 + 10793` and February 2027 (needs $1,100.00) doesn't open short.
+
 ## Test checklist
-- [x] Worked example above, to the cent
+- [x] Worked example above, to the cent (pool start $1,420)
+- [x] Second example "Building the pool" (start $1,200): 5500 per base paycheck, X = 11325, pool ends Jan at 142000
 - [x] 5-Friday month, 4-Friday month, biweekly with 3 paydays, semimonthly, monthly
 - [x] Paycheck override lower than R → shortfall carried, warning
 - [x] Timing gap (rent due before first payday, pool too small) → top-up from fun first

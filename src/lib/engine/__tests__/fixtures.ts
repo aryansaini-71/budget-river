@@ -24,7 +24,7 @@ export function workedExample(overrides: Partial<EngineInput> = {}): EngineInput
     savingsGoals: [
       { id: "general", name: "General savings", targetCents: null, savedCents: 0, rank: 1 },
     ],
-    poolStartCents: 120000,
+    poolStartCents: 142000, // = poolTarget (Planner update 6)
     bonusRule: "debt",
     allocationOverrides: [],
     ...overrides,
