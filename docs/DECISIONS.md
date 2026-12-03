@@ -61,3 +61,4 @@ Append-only. Format: `date | decision | decided by | why`
 | 2026-12-03 | M1 review fixes: yearly set-asides reported per bill (`yearlyTo`) and carried month to month, reset to 0 after the due month; final minimum = `min(minimum, balance + interest)` for the pool debit and extra room; next month's balance subtracts only the minimum actually paid | Aryan (approved Planner proposal) | Planner code review (update 8) |
 | 2026-12-03 | Confirmed: projected month end for the pool build leaves out timing-gap top-ups and reserve overrides | Aryan (approved Planner proposal) | Planner update 8 |
 | 2026-12-03 | Merge the M1 PR once review fixes 1–3 are green, then start M2 | Aryan (approved Planner proposal) | Planner update 8 |
+| 2026-12-03 | M1 merged into `main` directly (no GitHub PR; Planner had reviewed the branch) | Aryan | The PR was never opened |

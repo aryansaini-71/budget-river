@@ -2,7 +2,7 @@
 
 _Updated by Builder Claude at the end of every session._
 
-**Current milestone:** M1 — Money engine ✅ built; PR open, waiting for Planner review (don't merge before)
+**Current milestone:** M1 — Money engine ✅ done, merged into `main` (2026-12-03, after Planner review). Next: M2
 **Last updated:** 2026-12-03 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
@@ -37,7 +37,7 @@ _Updated by Builder Claude at the end of every session._
 ## Planner update 2 (applied 2026-12-03, approved by Aryan)
 - Weekly/biweekly bills: `anchor_date`. Yearly bills: per-bill set-aside (`set_aside_cents`, `to_bill_set_aside` movement), kept out of the pool and `requiredPoolStart`. Docs 02, 03, 06 updated
 
-## M1 progress (branch `m1-engine`, pushed)
+## M1 (merged into `main` directly, Aryan's choice; no GitHub PR)
 - Done, test-first (65 tests green): `lib/money.ts` (integer cents, BigInt multiply-divide), dates, Step 1 paydays (incl. bonus paychecks and overrides), Steps 2–3 (F, R, yearly set-asides), Step 4 (pool simulation, timing-gap top-ups, dry warnings, `requiredPoolStart` = 98825), Step 5 waterfall, Step 7 bonus wave, routing to debts by rank and goals, `planMonth()` in `src/lib/engine/index.ts`
 - Worked example passes to the cent; property test (300 random months): channels always add up to P
 - Small details the spec left open are in docs/03 "Implementation notes"
@@ -52,8 +52,7 @@ _Updated by Builder Claude at the end of every session._
 - No open Planner questions
 
 ## Next
-1. Merge M1 into `main` (review fixes done; the M1 PR was never opened on GitHub, see handoff)
-2. **M2 plan** (docs/08, 06, 02, 07):
+1. **M2 plan** (docs/08, 06, 02, 07):
    - **Needs Aryan first:** (a) `pnpm supabase login` + `pnpm supabase link` to the dev project (his Supabase login + DB password, typed by him); (b) `SUPABASE_SECRET_KEY` in `.env.local` (server only) so RLS tests can create 2 throwaway test users without sending emails
    - A. Migrations, one per change: profiles + pond + default "General savings" goal created on sign-up (trigger); accounts, pay_schedules, paycheck_overrides, bills, essentials, debts, savings_goals; movements + balance-update RPC (one transaction); month_plans, allocation_overrides; transactions, imports, recurring_merchants, category_limits, challenges / user_challenges. RLS + `user_id` index on each; generate `src/lib/db/types.ts`
    - B. RLS integration tests (Vitest, users A/B) for every table; RPC tests
