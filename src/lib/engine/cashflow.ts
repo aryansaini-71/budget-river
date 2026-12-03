@@ -3,6 +3,7 @@
 // on their due dates. Yearly bills never touch the pool (own set-asides).
 import { mulDivCeil, splitEvenly } from "../money";
 import { clampDay, nextMonth, repeatingDatesInMonth, type ISODate, type YearMonth } from "./dates";
+import { rolloverPayments } from "./debts";
 import { BASE_COUNT, paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, splitByIncome } from "./reserve";
 import type { EngineInput, UnpaidBill } from "./types";
@@ -72,7 +73,7 @@ export const inPlan = (input: EngineInput, date: ISODate) => {
   return from === null || date >= from;
 };
 
-/** Bills and debt minimums paid from the pool this month, in date order. */
+/** Bills, debt minimums and rollover payments paid from the pool this month, in date order. */
 export function poolDebitsInMonth(input: EngineInput): PoolDebit[] {
   const { year, month } = input.month;
   const out: PoolDebit[] = [];
@@ -93,6 +94,15 @@ export function poolDebitsInMonth(input: EngineInput): PoolDebit[] {
       out.push({ date: clampDay(year, month, debt.dueDay), name: debt.name, amountCents: debt.minPaymentCents });
     }
   }
+  // Step 6: one debit per paid-off debt, on its old due date.
+  const byOld = new Map<string, PoolDebit>();
+  for (const r of rolloverPayments(input)) {
+    const old = input.debts.find((d) => d.id === r.fromDebtId)!;
+    const debit = byOld.get(old.id) ?? { date: r.date, name: `${old.name} rollover`, amountCents: 0 };
+    debit.amountCents += r.cents;
+    byOld.set(old.id, debit);
+  }
+  out.push(...byOld.values());
   return out.filter((d) => inPlan(input, d.date)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 

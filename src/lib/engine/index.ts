@@ -1,8 +1,8 @@
 // The money engine's entry point: plan one month (docs/03, Steps 1–5 and 7).
 // Pure: no React, no database, no clock. Same input → same output.
 //
-// Not built yet (later M1 sessions): Step 6 rollover, allocation overrides,
-// debt projections and impactOf.
+// Not built yet (later M1 sessions): allocation overrides, debt projections
+// and impactOf.
 import {
   inPlan,
   planBasePaychecks,
@@ -13,7 +13,14 @@ import {
   simulatePool,
   type PoolResult,
 } from "./cashflow";
-import { nextMonth, type ISODate, type YearMonth } from "./dates";
+import { clampDay, nextMonth, type ISODate, type YearMonth } from "./dates";
+import {
+  activeDebts,
+  debtRoomCents,
+  monthlyInterestCents,
+  rolloverPayments,
+  type RolloverPayment,
+} from "./debts";
 import { paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, type FixedNeed } from "./reserve";
 import type { EngineInput, UnpaidBill } from "./types";
@@ -69,6 +76,7 @@ export interface MonthPlan {
   poolTargetCents: number;
   monthWarnings: MonthWarning[];
   pool: PoolResult;
+  rolloverPayments: RolloverPayment[]; // Step 6: paid-off debts' minimums → current #1
   paychecks: PaycheckPlan[];
   pondEndCents: number;
   unpaidCarryOut: UnpaidBill[]; // pass as next month's `unpaidCarryIn`
@@ -86,9 +94,13 @@ export function planMonth(input: EngineInput): MonthPlan {
 
   // Running state through the month.
   let pondBalance = input.pond.balanceCents;
-  const debtRoom = input.debts
-    .filter((d) => d.balanceCents > 0)
-    .map((d) => ({ id: d.id, rank: d.rank, roomCents: d.balanceCents - d.minPaymentCents }));
+  const rollovers = rolloverPayments(input, (d) => inPlan(input, d));
+  const debtRoom = activeDebts(input).map((d) => ({
+    id: d.id,
+    rank: d.rank,
+    roomCents:
+      debtRoomCents(d) - rollovers.filter((r) => r.debtId === d.id).reduce((sum, r) => sum + r.cents, 0),
+  }));
   const goals = input.savingsGoals.map((g) => ({ ...g }));
   const hasDebt = () => debtRoom.some((d) => d.roomCents > 0);
 
@@ -201,6 +213,7 @@ export function planMonth(input: EngineInput): MonthPlan {
     poolTargetCents,
     monthWarnings,
     pool,
+    rolloverPayments: rollovers,
     paychecks,
     pondEndCents: pondBalance,
     unpaidCarryOut: pool.unpaidCarryOut,
@@ -212,7 +225,9 @@ export function planMonth(input: EngineInput): MonthPlan {
  * ended (the stored pool target is kept), the pond keeps its balance, and unpaid bills carry in. A Step 5
  * reserve shortfall does NOT carry over (Planner update 4): the lower pool
  * balance already carries its effect.
- * Debt balances and goal savings are updated by Step 6 (not built yet).
+ * Debts: balance + one month's interest − minimum (if due in the plan) −
+ * extra payments − rollover received, never below 0. Goals get their savings.
+ * (The app replaces these with real balances when it has them.)
  */
 export function nextMonthInput(input: EngineInput, plan: MonthPlan): EngineInput {
   const rest: EngineInput = { ...input };
@@ -223,5 +238,26 @@ export function nextMonthInput(input: EngineInput, plan: MonthPlan): EngineInput
     poolStartCents: plan.pool.endCents,
     pond: { ...input.pond, balanceCents: plan.pondEndCents },
     unpaidCarryIn: plan.unpaidCarryOut.map((u) => ({ ...u })),
+    debts: input.debts.map((d) => {
+      if (d.balanceCents <= 0) return { ...d };
+      const dueDate = clampDay(input.month.year, input.month.month, d.dueDay);
+      const minimumPaid = inPlan(input, dueDate) ? d.minPaymentCents : 0;
+      const extra = plan.paychecks
+        .flatMap((p) => p.debtPayments)
+        .filter((x) => x.debtId === d.id)
+        .reduce((sum, x) => sum + x.cents, 0);
+      const rollover = plan.rolloverPayments.filter((r) => r.debtId === d.id).reduce((sum, r) => sum + r.cents, 0);
+      const balanceCents = Math.max(0, d.balanceCents + monthlyInterestCents(d) - minimumPaid - extra - rollover);
+      return { ...d, balanceCents };
+    }),
+    savingsGoals: input.savingsGoals.map((g) => ({
+      ...g,
+      savedCents:
+        g.savedCents +
+        plan.paychecks
+          .flatMap((p) => p.savingsTo)
+          .filter((x) => x.goalId === g.id)
+          .reduce((sum, x) => sum + x.cents, 0),
+    })),
   };
 }

@@ -36,8 +36,11 @@ export interface FixedNeed {
   rolloverCents: number;
 }
 
-/** Step 2: F = bills + essentials + debt minimums (+ rollover). */
-export function fixedMonthlyNeed(input: EngineInput, rolloverCents = 0): FixedNeed {
+/**
+ * Step 2: F = bills + essentials + debt minimums + rollover.
+ * Step 6: while any debt remains, paid-off debts' minimums stay in F as rollover.
+ */
+export function fixedMonthlyNeed(input: EngineInput): FixedNeed {
   let poolBillsCents = 0;
   let yearlySetAsideCents = 0;
   for (const bill of input.bills) {
@@ -49,6 +52,10 @@ export function fixedMonthlyNeed(input: EngineInput, rolloverCents = 0): FixedNe
   const debtMinimumsCents = input.debts
     .filter((d) => d.balanceCents > 0)
     .reduce((s, d) => s + d.minPaymentCents, 0);
+  const anyDebtLeft = input.debts.some((d) => d.balanceCents > 0);
+  const rolloverCents = anyDebtLeft
+    ? input.debts.filter((d) => d.balanceCents <= 0).reduce((s, d) => s + d.minPaymentCents, 0)
+    : 0;
   return {
     totalCents:
       poolBillsCents + yearlySetAsideCents + essentialsCents + debtMinimumsCents + rolloverCents,

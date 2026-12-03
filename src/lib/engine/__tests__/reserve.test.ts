@@ -56,10 +56,17 @@ describe("Step 2 — fixed monthly need F", () => {
     expect(f.essentialsCents).toBe(40000);
   });
 
-  it("a paid-off debt's minimum is not included (no rollover yet)", () => {
+  it("Step 6: a paid-off debt's minimum stays in F as rollover while other debts remain", () => {
     const input = workedExample();
-    input.debts[0].balanceCents = 0;
-    expect(fixedMonthlyNeed(input).totalCents).toBe(212700 - 32000);
+    input.debts[0].balanceCents = 0; // car paid off, Visa remains
+    const f = fixedMonthlyNeed(input);
+    expect(f).toMatchObject({ totalCents: 212700, debtMinimumsCents: 9000, rolloverCents: 32000 });
+  });
+
+  it("Step 6: all debts paid → rollover ends and F drops", () => {
+    const input = workedExample();
+    for (const d of input.debts) d.balanceCents = 0;
+    expect(fixedMonthlyNeed(input)).toMatchObject({ totalCents: 212700 - 41000, rolloverCents: 0 });
   });
 
   it("yearly set-asides are part of F but tracked separately", () => {
