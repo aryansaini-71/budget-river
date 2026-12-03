@@ -46,7 +46,7 @@ export async function sendMagicLink(
       status: "error",
       message:
         error.status === 429
-          ? "Too many tries. Wait a minute, then try again."
+          ? "Too many sign-in emails were sent recently. Please try again later (it can take up to an hour)."
           : "We couldn't send the link. Please try again.",
       email,
     };
