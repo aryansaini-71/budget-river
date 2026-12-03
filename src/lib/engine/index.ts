@@ -1,13 +1,15 @@
 // The money engine's entry point: plan one month (docs/03, Steps 1–5 and 7).
 // Pure: no React, no database, no clock. Same input → same output.
 //
-// Not built yet (later M1 sessions): setup month (planFromDate), Step 6
-// rollover, allocation overrides, debt projections and impactOf.
+// Not built yet (later M1 sessions): Step 6 rollover, allocation overrides,
+// debt projections and impactOf.
 import {
+  inPlan,
   planBasePaychecks,
   poolDebitsInMonth,
   poolTarget,
   requiredPoolStart,
+  setupFrom,
   simulatePool,
   type PoolResult,
 } from "./cashflow";
@@ -59,6 +61,8 @@ export interface PaycheckPlan {
 
 export interface MonthPlan {
   month: YearMonth;
+  setupMonth: boolean; // planned from planFromDate, not the 1st ("Setup month" in the UI)
+  noBasePaychecksLeft: boolean; // "Your plan starts on <next month 1st>"
   need: FixedNeed; // F and its parts
   reserveBySchedule: Record<string, number>; // R per base paycheck
   requiredPoolStartCents: number;
@@ -90,6 +94,7 @@ export function planMonth(input: EngineInput): MonthPlan {
 
   const all = input.paySchedules
     .flatMap((s) => paydaysInMonth(s, input.month, input.paycheckOverrides))
+    .filter((p) => inPlan(input, p.date))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.scheduleId < b.scheduleId ? -1 : 1));
 
   const paychecks: PaycheckPlan[] = all.map((p) => {
@@ -188,6 +193,8 @@ export function planMonth(input: EngineInput): MonthPlan {
 
   return {
     month: input.month,
+    setupMonth: setupFrom(input) !== null,
+    noBasePaychecksLeft: !paychecks.some((p) => p.kind === "base"),
     need,
     reserveBySchedule,
     requiredPoolStartCents,
@@ -208,8 +215,10 @@ export function planMonth(input: EngineInput): MonthPlan {
  * Debt balances and goal savings are updated by Step 6 (not built yet).
  */
 export function nextMonthInput(input: EngineInput, plan: MonthPlan): EngineInput {
+  const rest: EngineInput = { ...input };
+  delete rest.planFromDate; // next month is a full month
   return {
-    ...input,
+    ...rest,
     month: nextMonth(input.month),
     poolStartCents: plan.pool.endCents,
     pond: { ...input.pond, balanceCents: plan.pondEndCents },

@@ -1,9 +1,9 @@
 // Step 4 (docs/03): the bills pool, day by day.
 // Base paychecks pay into the pool; bills and debt minimums are paid out
 // on their due dates. Yearly bills never touch the pool (own set-asides).
-import { splitEvenly } from "../money";
+import { mulDivCeil, splitEvenly } from "../money";
 import { clampDay, nextMonth, repeatingDatesInMonth, type ISODate, type YearMonth } from "./dates";
-import { paydaysInMonth } from "./paydays";
+import { BASE_COUNT, paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, splitByIncome } from "./reserve";
 import type { EngineInput, UnpaidBill } from "./types";
 
@@ -55,6 +55,23 @@ export interface PoolResult {
   unpaidCarryOut: UnpaidBill[]; // not caught up this month → next month's first base paycheck
 }
 
+/**
+ * Setup month (docs/03): the date the plan starts from, if it falls inside the
+ * plan month after the 1st. Otherwise null: a normal, full month.
+ */
+export function setupFrom(input: EngineInput): ISODate | null {
+  const d = input.planFromDate;
+  if (!d) return null;
+  const ym = `${input.month.year}-${String(input.month.month).padStart(2, "0")}-`;
+  return d.startsWith(ym) && d > `${ym}01` ? d : null;
+}
+
+/** Is this date part of the plan? (Setup month: only on or after the sign-up date.) */
+export const inPlan = (input: EngineInput, date: ISODate) => {
+  const from = setupFrom(input);
+  return from === null || date >= from;
+};
+
 /** Bills and debt minimums paid from the pool this month, in date order. */
 export function poolDebitsInMonth(input: EngineInput): PoolDebit[] {
   const { year, month } = input.month;
@@ -76,7 +93,7 @@ export function poolDebitsInMonth(input: EngineInput): PoolDebit[] {
       out.push({ date: clampDay(year, month, debt.dueDay), name: debt.name, amountCents: debt.minPaymentCents });
     }
   }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return out.filter((d) => inPlan(input, d.date)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 /**
@@ -139,19 +156,21 @@ export function planBasePaychecks(input: EngineInput, poolBuildCents = 0): BaseP
 
   const base = input.paySchedules
     .flatMap((s) => paydaysInMonth(s, input.month, input.paycheckOverrides))
-    .filter((p) => p.kind === "base")
+    .filter((p) => p.kind === "base" && inPlan(input, p.date))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.scheduleId < b.scheduleId ? -1 : 1));
 
   // Essentials and yearly set-asides: each schedule's share by base income
-  // (like R), split evenly over that schedule's base paychecks.
+  // (like R), split evenly over that schedule's base paychecks. In a setup
+  // month only the remaining ones: share × remaining / baseCount (ceil).
   const essentialsShare = splitByIncome(need.essentialsCents, input.paySchedules);
   const yearlyShare = splitByIncome(need.yearlySetAsideCents, input.paySchedules);
   const parts: Record<string, { essentials: number[]; yearly: number[]; next: number }> = {};
   for (const s of input.paySchedules) {
     const count = base.filter((p) => p.scheduleId === s.id).length;
+    const full = BASE_COUNT[s.frequency];
     parts[s.id] = {
-      essentials: splitEvenly(essentialsShare[s.id] ?? 0, count),
-      yearly: splitEvenly(yearlyShare[s.id] ?? 0, count),
+      essentials: splitEvenly(mulDivCeil(essentialsShare[s.id] ?? 0, count, full), count),
+      yearly: splitEvenly(mulDivCeil(yearlyShare[s.id] ?? 0, count, full), count),
       next: 0,
     };
   }
@@ -278,7 +297,9 @@ export function poolTarget(input: EngineInput): number {
   let month: YearMonth = input.month;
   let max = 0;
   for (let k = 0; k < 12; k++) {
-    max = Math.max(max, requiredPoolStart({ ...input, month, paycheckOverrides: [], unpaidCarryIn: [] }));
+    const m = { ...input, month, paycheckOverrides: [], unpaidCarryIn: [] };
+    if (k > 0) delete m.planFromDate; // later months are full months
+    max = Math.max(max, requiredPoolStart(m));
     month = nextMonth(month);
   }
   return max;

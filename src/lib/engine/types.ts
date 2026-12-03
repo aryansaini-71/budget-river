@@ -72,4 +72,5 @@ export interface EngineInput {
   allocationOverrides: AllocationOverride[];
   unpaidCarryIn?: UnpaidBill[]; // last month's `unpaidCarryOut`
   poolTargetCents?: number; // stored `poolTarget(input)`; computed when not given
+  planFromDate?: ISODate; // setup month: plan only from this date (sign-up day) on
 }
