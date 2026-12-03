@@ -1,0 +1,163 @@
+// The money engine's entry point: plan one month (docs/03, Steps 1–5 and 7).
+// Pure: no React, no database, no clock. Same input → same output.
+//
+// Not built yet (later M1 sessions): setup month (planFromDate), Step 6
+// rollover, allocation overrides, debt projections and impactOf.
+import {
+  planBasePaychecks,
+  poolDebitsInMonth,
+  requiredPoolStart,
+  simulatePool,
+  type PoolResult,
+} from "./cashflow";
+import type { ISODate, YearMonth } from "./dates";
+import { paydaysInMonth } from "./paydays";
+import { fixedMonthlyNeed, reservePerPaycheck, type FixedNeed } from "./reserve";
+import type { EngineInput } from "./types";
+import { routeExtraDebt, routeSavings, splitRemainder, takeTopUp, type Split } from "./waterfall";
+
+export type { EngineInput } from "./types";
+
+/** Below this remainder per paycheck, the split still runs but the user is warned. */
+export const SMALL_REMAINDER_CENTS = 5000;
+
+export type PaycheckWarning =
+  | { kind: "funPaused"; billName: string; billDate: ISODate; topUpCents: number }
+  | { kind: "paycheckShortfall"; shortCents: number; carriedTo: ISODate | null }
+  | { kind: "smallRemainder" };
+
+export interface PaycheckPlan {
+  date: ISODate;
+  scheduleId: string;
+  kind: "base" | "bonus";
+  amountCents: number; // P
+  // Channels — these always add up to amountCents exactly:
+  reserveCents: number; // bills reserve (includes essentials + yearly set-asides)
+  topUpCents: number; // extra to the pool for a timing gap
+  funCents: number;
+  pondCents: number;
+  extraDebtCents: number;
+  savingsCents: number;
+  // Details:
+  essentialsCents: number; // part of reserve
+  yearlyCents: number; // part of reserve
+  remainderCents: number; // X before any top-up
+  debtPayments: { debtId: string; cents: number }[]; // where extraDebt goes
+  savingsTo: { goalId: string | null; cents: number }[]; // where savings go
+  warnings: PaycheckWarning[];
+}
+
+export interface MonthPlan {
+  month: YearMonth;
+  need: FixedNeed; // F and its parts
+  reserveBySchedule: Record<string, number>; // R per base paycheck
+  requiredPoolStartCents: number;
+  pool: PoolResult;
+  paychecks: PaycheckPlan[];
+  pondEndCents: number;
+}
+
+export function planMonth(input: EngineInput): MonthPlan {
+  const need = fixedMonthlyNeed(input);
+  const reserveBySchedule = reservePerPaycheck(need.totalCents, input.paySchedules);
+  const base = planBasePaychecks(input);
+  const pool = simulatePool(input.poolStartCents, base, poolDebitsInMonth(input));
+
+  // Running state through the month.
+  let pondBalance = input.pond.balanceCents;
+  const debtRoom = input.debts
+    .filter((d) => d.balanceCents > 0)
+    .map((d) => ({ id: d.id, rank: d.rank, roomCents: d.balanceCents - d.minPaymentCents }));
+  const goals = input.savingsGoals.map((g) => ({ ...g }));
+  const hasDebt = () => debtRoom.some((d) => d.roomCents > 0);
+
+  const all = input.paySchedules
+    .flatMap((s) => paydaysInMonth(s, input.month, input.paycheckOverrides))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.scheduleId < b.scheduleId ? -1 : 1));
+
+  const paychecks: PaycheckPlan[] = all.map((p) => {
+    const warnings: PaycheckWarning[] = [];
+    let reserveCents = 0;
+    let essentialsCents = 0;
+    let yearlyCents = 0;
+    let topUpCents = 0;
+    let remainderCents: number;
+    let split: Split;
+
+    if (p.kind === "base") {
+      const b = base.find((x) => x.date === p.date && x.scheduleId === p.scheduleId)!;
+      reserveCents = b.reserveCents;
+      essentialsCents = b.essentialsCents;
+      yearlyCents = b.yearlyCents;
+      remainderCents = b.remainderCents;
+      if (b.shortfallCents > 0) {
+        const next = base.find((x) => x.scheduleId === p.scheduleId && x.date > p.date);
+        warnings.push({ kind: "paycheckShortfall", shortCents: b.shortfallCents, carriedTo: next?.date ?? null });
+      }
+      if (remainderCents < SMALL_REMAINDER_CENTS) warnings.push({ kind: "smallRemainder" });
+
+      split = splitRemainder(remainderCents, { pondRoomCents: input.pond.targetCents - pondBalance, hasDebt: hasDebt() });
+      for (const t of pool.topUps.filter((t) => t.paycheckDate === p.date && t.scheduleId === p.scheduleId)) {
+        const hadFun = split.funCents > 0;
+        const r = takeTopUp(split, t.amountCents);
+        split = r.split;
+        topUpCents += r.takenCents;
+        if (hadFun && split.funCents === 0) {
+          warnings.push({ kind: "funPaused", billName: t.billName, billDate: t.billDate, topUpCents: t.amountCents });
+        }
+      }
+    } else {
+      // Step 7 — bonus wave.
+      remainderCents = p.amountCents;
+      if (input.bonusRule === "normal") {
+        split = splitRemainder(p.amountCents, { pondRoomCents: input.pond.targetCents - pondBalance, hasDebt: hasDebt() });
+      } else if (input.bonusRule === "debt" && hasDebt()) {
+        split = { funCents: 0, pondCents: 0, extraDebtCents: p.amountCents, savingsCents: 0 };
+      } else {
+        split = { funCents: 0, pondCents: 0, extraDebtCents: 0, savingsCents: p.amountCents };
+      }
+    }
+
+    // Extra debt → debts by rank; anything past every balance → savings.
+    const routed = routeExtraDebt(split.extraDebtCents, debtRoom);
+    for (const pay of routed.payments) debtRoom.find((d) => d.id === pay.debtId)!.roomCents -= pay.cents;
+    const extraDebtCents = split.extraDebtCents - routed.overflowCents;
+    const savingsCents = split.savingsCents + routed.overflowCents;
+
+    const savingsTo = routeSavings(savingsCents, goals);
+    for (const s of savingsTo) {
+      const g = goals.find((x) => x.id === s.goalId);
+      if (g) g.savedCents += s.cents;
+    }
+    pondBalance += split.pondCents;
+
+    return {
+      date: p.date,
+      scheduleId: p.scheduleId,
+      kind: p.kind,
+      amountCents: p.amountCents,
+      reserveCents,
+      topUpCents,
+      funCents: split.funCents,
+      pondCents: split.pondCents,
+      extraDebtCents,
+      savingsCents,
+      essentialsCents,
+      yearlyCents,
+      remainderCents,
+      debtPayments: routed.payments,
+      savingsTo,
+      warnings,
+    };
+  });
+
+  return {
+    month: input.month,
+    need,
+    reserveBySchedule,
+    requiredPoolStartCents: requiredPoolStart(input),
+    pool,
+    paychecks,
+    pondEndCents: pondBalance,
+  };
+}
