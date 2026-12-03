@@ -5,7 +5,7 @@ Paste the block below as your **first message** in Claude Code, from inside the 
 ---
 
 ```
-Hi! I'm Aryan. We're building a phone-first budgeting website (working name "Budget River").
+Hi! I'm Aryan. We're building a phone-first budgeting website called "BudgetRiver".
 
 How we work: there are three of us.
 - Me — product owner, I make final decisions.

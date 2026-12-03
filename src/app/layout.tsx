@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Budget River", template: "%s · Budget River" },
+  title: { default: "BudgetRiver", template: "%s · BudgetRiver" },
   description: "Every paycheck, split into a clear plan.",
 };
 

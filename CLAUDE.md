@@ -1,4 +1,4 @@
-# CLAUDE.md — Budget River (working name)
+# CLAUDE.md — BudgetRiver
 
 Read this first in every session. Detailed specs live in `/docs`.
 
@@ -35,6 +35,7 @@ You and Planner can't talk directly; Aryan carries messages. The repo is our sha
 1. **Money is integer cents** (`amount_cents: number`). Never floats for money. Format only at the UI edge.
 2. **The money engine is pure TypeScript** in `src/lib/engine/` — no React, no DB, no `Date.now()` inside (pass dates in). Every function is unit-tested. Write the test first.
 3. **Every table has `user_id` and Row Level Security on.** No table ships without an RLS policy and a test that user A can't read user B's rows.
+   Two exceptions (decided 2026-12-03): `profiles` uses `user_id` as its primary key (still RLS, owner only), and `challenges` is a global read-only list with no `user_id` (RLS: authenticated users may only `select`).
 4. **Never store full card or account numbers.** Bank name, nickname, type, last 4 digits only.
 5. **Uploaded statement PDFs are never stored.** Process in memory, redact, extract, discard. See `docs/05`.
 6. **Secrets stay server-side.** Gemini and Supabase service keys are only used in route handlers / server actions. Nothing secret in `NEXT_PUBLIC_*`.

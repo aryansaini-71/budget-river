@@ -2,8 +2,8 @@
 
 _Updated by Builder Claude at the end of every session._
 
-**Current milestone:** M0 — Setup ✅ done (2026-12-03). Next: M1 — Money engine
-**Last updated:** 2026-12-03 by Builder (session 1)
+**Current milestone:** M1 — Money engine ✅ built; PR open, waiting for Planner review (don't merge before)
+**Last updated:** 2026-12-03 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
 ## Done
@@ -29,9 +29,37 @@ _Updated by Builder Claude at the end of every session._
 - Supabase Auth URL config must list every origin that sends sign-in links (`http://localhost:3000/**`, `https://budget-river.vercel.app/**`)
 - Default magic-link emails use `?code=` links that only work in the browser that asked. The `token_hash` email template (see docs/07) works from any browser
 
+## Planner update 1 (applied 2026-12-03, approved by Aryan)
+- Docs 01, 02, 03, 05, 06, 08 updated: rounding rule, timing gaps, `requiredPoolStart`, setup month, `movements` table, default "General savings" goal, no scanned PDFs, 4 MB one-file uploads, credit card statements
+- Product name **BudgetRiver** (docs, CLAUDE.md, app title and home page); Google sign-in moved to M6; all pending decisions approved
+- QUESTIONS.md: everything answered; only "which domain?" left (needed by M6)
+
+## Planner update 2 (applied 2026-12-03, approved by Aryan)
+- Weekly/biweekly bills: `anchor_date`. Yearly bills: per-bill set-aside (`set_aside_cents`, `to_bill_set_aside` movement), kept out of the pool and `requiredPoolStart`. Docs 02, 03, 06 updated
+
+## M1 progress (branch `m1-engine`, pushed)
+- Done, test-first (65 tests green): `lib/money.ts` (integer cents, BigInt multiply-divide), dates, Step 1 paydays (incl. bonus paychecks and overrides), Steps 2–3 (F, R, yearly set-asides), Step 4 (pool simulation, timing-gap top-ups, dry warnings, `requiredPoolStart` = 98825), Step 5 waterfall, Step 7 bonus wave, routing to debts by rank and goals, `planMonth()` in `src/lib/engine/index.ts`
+- Worked example passes to the cent; property test (300 random months): channels always add up to P
+- Small details the spec left open are in docs/03 "Implementation notes"
+- Planner update 3 applied (approved by Aryan): essentials/yearly weighted by schedule income; unpaid bills after a dry channel are caught up from the next base paycheck (or carried to next month via `unpaidCarryOut` → `unpaidCarryIn`); `LOW_REMAINDER_CENTS`
+- Planner update 4 applied (approved by Aryan): "Essentials short" paycheck warning, "pool short" month-start warning, `nextMonthInput()` (pool, pond, unpaid bills carry to next month; tested)
+- Planner update 5 applied (approved by Aryan): `poolTarget()` (max `requiredPoolStart` over 12 months; worked example = 142000), pool build every month (lowers X), `poolBuilding` warning, docs/02 step 7 and docs/03 updated
+- Planner update 6 applied (approved by Aryan): worked example starts at $1,420; second example "Building the pool" ($1,200 start) in docs/03 and tests
+- Planner update 8 (code review, approved by Aryan): fixes 1–3 done (yearly set-asides carry month to month, final minimum payment, only paid minimums reduce balances); M5 caching note in docs/08; M2 question about semi-monthly dates and moved paydays in QUESTIONS.md
+
+- M1 rest done, test-first: setup month (`planFromDate`), Step 6 rollover + month-to-month balances, allocation overrides (capped warnings, Step 4 re-run on reserve changes, `unmatchedOverrides`), debt projections (`projectDebts`, `compareStrategies`, `impactOf`, "This debt is growing", 600-month cap). 101 engine tests + 8 others green
+- Planner update 7 applied (approved by Aryan): pool build from the projected month-end pool (setup month no longer overshoots), debt-free date shown as month + year in the UI (docs/04)
+- No open Planner questions
+
 ## Next
-1. Merge `m0-wrapup` (status, docs, clearer rate-limit message)
-2. M1: the money engine, test-first (`lib/money.ts`, then steps 1–7 from docs/03). Several QUESTIONS (rounding, the shortfall bug, timing-gap edge cases) affect M1. Planner answers would help before those steps
+1. Merge M1 into `main` (review fixes done; the M1 PR was never opened on GitHub, see handoff)
+2. **M2 plan** (docs/08, 06, 02, 07):
+   - **Needs Aryan first:** (a) `pnpm supabase login` + `pnpm supabase link` to the dev project (his Supabase login + DB password, typed by him); (b) `SUPABASE_SECRET_KEY` in `.env.local` (server only) so RLS tests can create 2 throwaway test users without sending emails
+   - A. Migrations, one per change: profiles + pond + default "General savings" goal created on sign-up (trigger); accounts, pay_schedules, paycheck_overrides, bills, essentials, debts, savings_goals; movements + balance-update RPC (one transaction); month_plans, allocation_overrides; transactions, imports, recurring_merchants, category_limits, challenges / user_challenges. RLS + `user_id` index on each; generate `src/lib/db/types.ts`
+   - B. RLS integration tests (Vitest, users A/B) for every table; RPC tests
+   - C. `buildEngineInput(rows)` (pure, tested) → run engine in a server action → upsert `month_plans`
+   - D. Onboarding steps 3–7 (react-hook-form + Zod, validation rules from docs/02, card → debt link, drag order with snowball/avalanche chips + `compareStrategies`), then engine output as a plain list on /river
+   - Done when: Aryan enters his real income, bills and debts and sees the engine output as a plain list
 
 ## Blockers
-- None for M1 code; open spec questions in QUESTIONS.md
+- None

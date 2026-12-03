@@ -15,13 +15,13 @@ Upload PDF(s)
 ```
 
 ## 1. Upload
-- Client: `<input type="file" accept="application/pdf" multiple>`; max 3 files, 10 MB each.
+- Client: `<input type="file" accept="application/pdf" multiple>`; up to 3 files, **max 4 MB each**. The client sends them **one file per request** (Vercel functions accept request bodies of only ~4.5 MB). Most bank statement PDFs are well under 1 MB.
 - Sent to a **server route handler** (`/api/import`) as multipart. Never uploaded to Supabase Storage. Never written to disk — keep it in memory (`ArrayBuffer`).
 - Rate limit: 10 imports per user per day.
 
 ## 2. Text extraction
 - Use `unpdf` (or `pdfjs-dist`) server-side to get page text.
-- If a page has almost no text (scanned PDF), fall back to sending the PDF bytes to Gemini directly — only after the user ticks "My statement is a scan, send it as an image".
+- If the pages have almost no text (scanned PDF): **not supported in v1.** Show "This looks like a scanned statement. Please download the statement from your online banking as a PDF instead (not a photo or scan)." Never send a PDF to Gemini without redaction.
 
 ## 3. Redaction (before any AI call)
 Remove from the text:
@@ -67,6 +67,9 @@ After extraction, drop the buffer and the text. Log only: user id, page count, t
 - Swipe right = accept suggested category. Swipe left = open category picker. Tap = edit amount/description/note.
 - Progress bar; "Accept all remaining" button after the first 10.
 - Categories (fixed in v1): Income · Rent/Housing · Utilities & Phone · Insurance · Groceries · Eating out · Delivery · Transport/Gas · Shopping · Subscriptions · Entertainment · Health · Debt payment · Transfer · Fees & Interest · Other.
+
+## 7b. Credit card statements
+Card purchases count as spending against the user's channels (fun, essentials) like any other spending. v1 does **not** model the card's balance growing from purchases. Instead, when a credit-card statement is imported and its last 4 / bank match a card account, offer: "Update Visa balance to $X (from your statement)?" → creates a `balance_correction` movement (see `06`). Users can also tap "Update balance" by hand.
 
 ## 8. Recurring detection (our code, not AI)
 A merchant is **recurring** if it appears in ≥ 2 consecutive months (or ≥ 3 times at a weekly/biweekly interval) with amounts within ±5%. Recurring + category Subscriptions → **leak** candidate. Recurring + Income → pay schedule candidate. Recurring + Debt payment → debt candidate. Feeds onboarding pre-fill (`02`) and the Leaks list (`04`).

@@ -52,7 +52,8 @@ Pre-fill: repeated deposits with the same description, ~same amount, regular int
 ### 4. Fixed expenses
 List of rows: name · amount · due day · frequency (monthly / weekly / bi-weekly / yearly) · paid from (account, optional) · category.
 - Quick-add chips: Rent, Phone, Internet, Insurance, Gym, Transit pass, Streaming.
-- Yearly bills are converted to a monthly set-aside by the engine (`03`).
+- Yearly bills are converted to a monthly set-aside by the engine (`03`). For a yearly bill, also ask the **due month** and "Saved anything toward it already?" (default $0) → `set_aside_cents`.
+- Weekly and bi-weekly bills ask "When is the next one due?" (a date) instead of a due day → `anchor_date`.
 
 Pre-fill: same merchant + same amount (±5%) in consecutive months, or known subscription merchants.
 
@@ -75,7 +76,8 @@ Rows: name · type (credit card / car loan / student loan / personal loan / line
   - Shows: total interest + debt-free date for current order vs the other option.
 
 ### 7. Starting balance + safety pond
-- "How much is in your chequing right now?" → seeds the bills pool (see `03`).
+- "How much is in your chequing right now?" (context only)
+- "How much of that is already set aside for upcoming bills?" → seeds the bills pool (`poolStartCents`). Pre-fill with `min(chequing, poolTargetCents)` and explain: "Keep about $X set aside for bills." (X = `poolTargetCents`, the highest early-month need over the next 12 months.) Each month's pool build catches up the rest (see `03`, Pool target and pool build).
 - "Do you already have emergency savings?" → seeds the safety pond. Default target $1,000 (editable).
 
 ### 8. First river
