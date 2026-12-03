@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { hasSupabaseEnv, supabasePublishableKey, supabaseUrl } from "./env";
 
 // Supabase client for Server Components, Server Actions and Route Handlers.
@@ -30,6 +31,9 @@ export async function createClient() {
 
 /** The signed-in user's id and email, or null. Verifies the token. */
 export async function getCurrentUser() {
+  // Wait for a real request: checking the login token reads the clock
+  // (expiry), which Next.js won't allow while pre-building a page.
+  await connection();
   if (!hasSupabaseEnv) return null; // keys not set yet → treat as signed out
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();

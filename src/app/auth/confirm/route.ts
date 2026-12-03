@@ -18,13 +18,18 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
 
+  let failure = "missing token_hash/type or code";
   if (tokenHash && type) {
     const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
     if (!error) redirect(next);
+    failure = `verifyOtp: ${error.code ?? error.status} ${error.message}`;
   } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) redirect(next);
+    failure = `exchangeCodeForSession: ${error.code ?? error.status} ${error.message}`;
   }
 
+  // Server log only: the error code, never the email or token.
+  console.error(`[auth/confirm] sign-in link failed — ${failure}`);
   redirect("/auth/error");
 }
