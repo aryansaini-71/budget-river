@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 p-6">
-      <h1 className="text-4xl font-semibold tracking-tight">Budget River</h1>
+      <h1 className="text-4xl font-semibold tracking-tight">BudgetRiver</h1>
       <p className="text-lg text-muted-foreground">
         Every paycheck, split into a clear plan: bills, debt, savings and fun.
       </p>

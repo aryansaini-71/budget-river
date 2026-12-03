@@ -17,7 +17,7 @@ Tell it what you earn, what you owe and what you must pay — it tells you exact
 | Decision | Choice |
 |---|---|
 | Main purpose | A clear plan for upcoming pay |
-| Plan period | **Monthly** plan; paychecks arrive **weekly / bi-weekly / monthly** and fill the month |
+| Plan period | **Monthly** plan; paychecks arrive **weekly / bi-weekly / semi-monthly / monthly** and fill the month |
 | Pay amount | Same every week by default; user can edit a specific week |
 | Who decides the split | **The site decides** (waterfall, see `03`). User can override any amount and add a note |
 | Split | Bills + essentials + debt minimums first → then the remainder: **20% fun always**, the other 80% fills a $1,000 safety pond, then splits **50% extra debt / 30% savings** (of the remainder). See `03` |
@@ -34,7 +34,8 @@ Tell it what you earn, what you owe and what you must pay — it tells you exact
 2. **Money engine** (`03`): monthly plan, per-paycheck waterfall, bonus wave, overrides with notes.
 3. **River home screen** (`04`): this month's river, channel levels, next payday, "safe to spend" in fun channel.
 4. **Debts**: list, drag to reorder, payoff date per debt, overall debt-free date.
-5. **Statement import** (`05`): PDF → AI → swipe-to-confirm cards → transactions saved.
+5. **Statement import** (`05`): PDF → AI → swipe-to-confirm cards → transactions saved. Text PDFs only (no scans) in v1.
+5b. **Mark as done**: mark paychecks received, bills paid, debt payments sent, savings moved — balances update from these (`06`, movements).
 6. **Wasted-money report**: top leaks from a statement (delivery, subscriptions, fees).
 7. **Spend less**:
    - Category limits + alerts (e.g. eating out $80/month)
@@ -62,5 +63,4 @@ Tell it what you earn, what you owe and what you must pay — it tells you exact
 - Engine math matches a hand-checked spreadsheet to the cent for the worked example in `03`.
 
 ## Open questions
-- Product name (working name: Budget River).
-- Should the 50/30/20 split adapt automatically when the remainder is very small (e.g. < $50/paycheck)? Default for now: no — show it, warn the user.
+None. Product name decided: **BudgetRiver**. The 50/30/20 split does not adapt to small remainders in v1 (a warning is shown) — see DECISIONS.

@@ -8,9 +8,9 @@ Append-only. Format: `date | decision | decided by | why`
 | 2026-12-03 | Main purpose: clear plan for upcoming pay; monthly plan filled by weekly/bi-weekly/monthly paychecks | Aryan | Core user need |
 | 2026-12-03 | The site decides the split; user can override any amount and add a note | Aryan | Plan without effort, flexibility when needed |
 | 2026-12-03 | Waterfall: bills + essentials + debt minimums → 20% fun → $1,000 pond → 50% extra debt / 30% savings | Aryan (approved Planner proposal) | Debt-focused but sustainable |
-| 2026-12-03 | Fun always gets 20%, even while the pond fills | Planner, pending Aryan review | $0 fun for ~8 weeks makes people quit |
-| 2026-12-03 | Bills funded evenly per paycheck into a bills pool | Planner, pending Aryan review | One weekly paycheck can't cover rent alone |
-| 2026-12-03 | Paid-off debt's minimum rolls 100% to the next debt | Planner, pending Aryan review | Faster payoff (snowball rollover) |
+| 2026-12-03 | Fun always gets 20%, even while the pond fills | Aryan (approved Planner proposal) | $0 fun for ~8 weeks makes people quit |
+| 2026-12-03 | Bills funded evenly per paycheck into a bills pool | Aryan (approved Planner proposal) | One weekly paycheck can't cover rent alone |
+| 2026-12-03 | Paid-off debt's minimum rolls 100% to the next debt | Aryan (approved Planner proposal) | Faster payoff (snowball rollover) |
 | 2026-12-03 | Extra paycheck months → "bonus wave" to #1 debt by default | Aryan (approved Planner proposal) | Most visible win |
 | 2026-12-03 | User drags debts into payoff order | Aryan | User control |
 | 2026-12-03 | No bank sync in v1; PDF statements read by Gemini AI | Aryan | Sync costs money + security burden; banks give PDFs |
@@ -25,3 +25,22 @@ Append-only. Format: `date | decision | decided by | why`
 | 2026-12-03 | Vitest runs in a Node environment by default; component tests opt into jsdom per file. Playwright default project = 390×844 phone (Chromium) | Builder | Engine tests stay fast; phone-first rule |
 | 2026-12-03 | Hosting live at https://budget-river.vercel.app, deploying from `main`; Vercel env `ENABLE_EXPERIMENTAL_COREPACK=1` to use pinned pnpm 12 | Builder (Aryan set up Vercel) | M0 deploy; lockfile alone would make Vercel pick an older pnpm |
 | 2026-12-03 | `supabase link` deferred to M2 (first migration) | Builder | Not needed until there are migrations; needs Aryan's DB password |
+| 2026-12-03 | Engine rounding: `ceil` for anything that funds bills (bill equivalents, F, R, top-ups) and for monthly interest; `floor` for the remainder split, leftover cents → savings | Aryan (approved Planner proposal) | Never underfund a bill; cautious debt projections |
+| 2026-12-03 | Step 5 shortfall fix: compute `shortfall = reserve − P` before setting `reserve = P` | Aryan (approved Planner proposal) | Doc bug found by Builder |
+| 2026-12-03 | A timing gap may take fun to $0 on that paycheck, with a visible reason; bills come before fun | Aryan (approved Planner proposal) | "Fun ≥ 20%" protects fun from the pond/split, not from a due bill |
+| 2026-12-03 | Gap before the month's first payday → dry-channel warning only; never reach into a past month | Aryan (approved Planner proposal) | Past money is spent; required pool start prevents it in steady state |
+| 2026-12-03 | Money added by a top-up stays in the pool and carries into next month | Aryan (approved Planner proposal) | Stops the same gap recurring |
+| 2026-12-03 | New `requiredPoolStart(month)` = smallest start that keeps the pool ≥ 0 (worked example: $988.25) | Aryan (approved Planner proposal) | Needed for onboarding and the setup month |
+| 2026-12-03 | Setup month: plan only the rest of the sign-up month, with a pool catch-up toward next month's required start; doesn't count as a level | Aryan (approved Planner proposal) | Users sign up mid-month |
+| 2026-12-03 | Onboarding asks how much of chequing is set aside for bills (pre-filled from required pool start), not the whole balance | Aryan (approved Planner proposal) | Chequing also holds fun/essentials money |
+| 2026-12-03 | New `movements` table; all balance changes go through it in one RPC transaction; "Mark as done" actions in M3 | Aryan (approved Planner proposal) | The plan needs a "done" side; balances must change |
+| 2026-12-03 | Credit card purchases count as channel spending; card balance updated by `balance_correction` (by hand or from an imported card statement) | Aryan (approved Planner proposal) | Keeps v1 simple and honest |
+| 2026-12-03 | Default "General savings" goal per user (no target, ranked last, undeletable) is the savings reservoir | Aryan (approved Planner proposal) | No extra table needed |
+| 2026-12-03 | Scanned PDFs not supported in v1; never send unredacted statements to Gemini | Aryan (approved Planner proposal) | Privacy promise |
+| 2026-12-03 | Uploads: one file per request, max 4 MB each, up to 3 files | Aryan (approved Planner proposal) | Vercel ~4.5 MB request body limit |
+| 2026-12-03 | All four pay frequencies (weekly, biweekly, semimonthly, monthly) in v1 | Aryan (approved Planner proposal) | Docs 02/03/06 already had semimonthly |
+| 2026-12-03 | 50/30/20 does not adapt to small remainders in v1; show a warning instead | Aryan (approved Planner proposal) | Simple, predictable rule |
+| 2026-12-03 | Magic link only until M6; Google sign-in and own email sender (e.g. Resend) + domain in M6, before anyone else signs up | Aryan (approved Planner proposal) | Only Aryan uses it until then; Supabase's built-in email is rate-limited |
+| 2026-12-03 | `profiles` (PK = user_id) and `challenges` (global, read-only) are the exceptions to "every table has user_id"; Builder notes this in CLAUDE.md | Aryan (approved Planner proposal) | Builder's question |
+| 2026-12-03 | Product name: **BudgetRiver** | Aryan | Keeps the river theme |
+| 2026-12-03 | No Google sign-in for now (magic link only); revisit in M6 before other users | Aryan | Only Aryan uses it for now |

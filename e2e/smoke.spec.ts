@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("home page links to sign-in", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Budget River" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "BudgetRiver" })).toBeVisible();
   await page.getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByLabel("Email")).toBeVisible();

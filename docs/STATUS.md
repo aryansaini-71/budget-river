@@ -29,9 +29,13 @@ _Updated by Builder Claude at the end of every session._
 - Supabase Auth URL config must list every origin that sends sign-in links (`http://localhost:3000/**`, `https://budget-river.vercel.app/**`)
 - Default magic-link emails use `?code=` links that only work in the browser that asked. The `token_hash` email template (see docs/07) works from any browser
 
+## Planner update 1 (applied 2026-12-03, approved by Aryan)
+- Docs 01, 02, 03, 05, 06, 08 updated: rounding rule, timing gaps, `requiredPoolStart`, setup month, `movements` table, default "General savings" goal, no scanned PDFs, 4 MB one-file uploads, credit card statements
+- Product name **BudgetRiver** (docs, CLAUDE.md, app title and home page); Google sign-in moved to M6; all pending decisions approved
+- QUESTIONS.md: everything answered; only "which domain?" left (needed by M6)
+
 ## Next
-1. Merge `m0-wrapup` (status, docs, clearer rate-limit message)
-2. M1: the money engine, test-first (`lib/money.ts`, then steps 1–7 from docs/03). Several QUESTIONS (rounding, the shortfall bug, timing-gap edge cases) affect M1. Planner answers would help before those steps
+1. M1: the money engine, test-first: `lib/money.ts`, then Steps 1–7 from docs/03, including the new checklist tests (`requiredPoolStart` = 98825; setup month starting Jan 20 2027)
 
 ## Blockers
-- None for M1 code; open spec questions in QUESTIONS.md
+- None

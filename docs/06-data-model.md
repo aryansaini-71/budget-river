@@ -60,7 +60,7 @@ Conventions:
 | kind | text | credit_card \| car_loan \| student_loan \| personal_loan \| line_of_credit \| other |
 | account_id | uuid null fk | set when created from a card in onboarding step 5 |
 | original_balance_cents | bigint | for the health bar |
-| balance_cents | bigint | current |
+| balance_cents | bigint | current; changed only by `movements` |
 | apr_bps | int | |
 | min_payment_cents | bigint | |
 | due_day | smallint | |
@@ -69,13 +69,34 @@ Conventions:
 
 ### savings_goals
 | name | text | |
-| target_cents | bigint | |
-| saved_cents | bigint | |
+| target_cents | bigint null | null = no target (the default goal) |
+| saved_cents | bigint | changed only by `movements` |
 | rank | int | |
 | target_date | date null | |
+| is_default | bool | true for the auto-created "General savings" goal; one per user (partial unique index); always ranked last; can't be deleted |
 
 ### pond
-One row per user: `balance_cents bigint`.
+One row per user: `balance_cents bigint` (changed only by `movements`).
+
+### movements
+**What actually happened** — the "done" side of planned vs done. Every balance change goes through here.
+| column | type | notes |
+|---|---|---|
+| date | date | |
+| kind | text | `paycheck_received` \| `bill_paid` \| `debt_payment` \| `to_savings` \| `to_pond` \| `from_pond` \| `from_savings` \| `balance_correction` |
+| amount_cents | bigint | always positive; `kind` gives the direction |
+| schedule_id / pay_date | uuid null / date null | the paycheck it belongs to (planned allocation it fulfils) |
+| bill_id | uuid null fk bills | |
+| debt_id | uuid null fk debts | |
+| goal_id | uuid null fk savings_goals | |
+| channel | text null | reserve \| pond \| extraDebt \| savings \| fun — for planned-vs-done |
+| note | text null | |
+| source | text | `manual` \| `import` \| `sync` (later) |
+
+Rules:
+- Insert a movement **and** update the matching balance (`debts.balance_cents`, `pond.balance_cents`, `savings_goals.saved_cents`) **in one database transaction** (a Postgres function called via RPC). Never update those balances any other way.
+- `balance_correction` is for when the real balance differs (interest, card purchases): user taps "Update balance" and enters what their statement says; we store the difference. A debt hitting 0 sets `paid_off_at`.
+- UI actions that create movements (M3): **Mark paycheck received**, **Mark bill paid**, **Mark debt payment sent** (pre-filled with the planned amount), **Move to savings / pond**. One-tap "Mark all as done for this paycheck".
 
 ### month_plans
 Snapshot of engine output for a month (so history doesn't change when settings change).

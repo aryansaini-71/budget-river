@@ -3,12 +3,12 @@
 Each milestone ends with something you can open on your phone. Don't start the next one until the current one's checklist is done.
 
 ## M0 — Setup
-- [ ] `pnpm create next-app` (TS, Tailwind, App Router, src/)
-- [ ] shadcn/ui init; Vitest + Playwright configured
-- [ ] Supabase project + local `supabase start`; Auth with magic link + Google
-- [ ] Copy `CLAUDE.md` + `docs/` into the repo; install skills from `09-skills.md`
-- [ ] Deploy empty app to Vercel
-**Done when:** you can sign in on your phone at the Vercel URL.
+- [x] `pnpm create next-app` (TS, Tailwind, App Router, src/)
+- [x] shadcn/ui init; Vitest + Playwright configured
+- [x] Supabase hosted dev project (no Docker); Auth with magic link (Google sign-in moved to M6)
+- [x] Copy `CLAUDE.md` + `docs/` into the repo; install skills from `09-skills.md` (Superpowers: Aryan installs via `/plugin`)
+- [x] Deploy empty app to Vercel (https://budget-river.vercel.app)
+**Done when:** you can sign in on your phone at the Vercel URL. ✅ 2026-12-03
 
 ## M1 — Money engine (no UI)
 - [ ] `lib/money.ts` + tests
@@ -19,7 +19,7 @@ Each milestone ends with something you can open on your phone. Don't start the n
 **Done when:** `pnpm test` runs the worked example and all edge cases.
 
 ## M2 — Database + manual onboarding
-- [ ] Migrations for all tables in `06` with RLS + RLS tests
+- [ ] Migrations for all tables in `06` with RLS + RLS tests (incl. `movements` + balance-update RPC, default "General savings" goal on sign-up)
 - [ ] Onboarding steps 3–7 (forms, validation, card → debt link, drag order)
 - [ ] Save → build EngineInput from DB → run engine → store `month_plans`
 **Done when:** you can enter your real income, bills and debts and see engine output as a plain list.
@@ -28,6 +28,7 @@ Each milestone ends with something you can open on your phone. Don't start the n
 - [ ] `<River>` SVG from engine output
 - [ ] Home screen, next payday card, stat chips, alerts
 - [ ] Paycheck detail with edits + allocation overrides + notes
+- [ ] Mark as done: paycheck received, bill paid, debt payment sent, move to savings/pond; "Update balance"; planned vs done in channel sheets
 - [ ] Debts tab with reorder + snowball/avalanche comparison
 **Done when:** your real January plan shows as a river and edits recalculate it.
 
@@ -50,6 +51,8 @@ Each milestone ends with something you can open on your phone. Don't start the n
 - [ ] Accessibility pass (web-design-guidelines skill), reduced motion
 - [ ] Security review (Trail of Bits skills + Supabase advisors), rate limits, error states
 - [ ] Privacy page, delete account, data export
+- [ ] Own email sender for magic links (e.g. Resend) + a domain — **required before anyone but Aryan signs up** (Supabase's built-in sender is rate-limited)
+- [ ] Google sign-in (Google Cloud OAuth client)
 - [ ] Landing page (taste-skill)
 **Done when:** a friend signs up on their phone and gets a river in under 5 minutes.
 

@@ -1,6 +1,8 @@
 # 03 — Money engine
 
-**This file is the source of truth for every number the app shows.** The engine lives in `src/lib/engine/` as pure, deterministic TypeScript functions. All money is integer cents. All rounding is `floor`, and leftover cents go to **savings** (or to the #1 debt if a rule says "all to debt").
+**This file is the source of truth for every number the app shows.** The engine lives in `src/lib/engine/` as pure, deterministic TypeScript functions. All money is integer cents.
+
+**Rounding rule:** anything that *funds bills* rounds **up** (`ceil`): bill monthly equivalents, F, R, timing-gap top-ups. Anything that *projects debt cost* rounds **up** (`ceil` on monthly interest — the cautious choice). Everything else (the split of the remainder) rounds **down** (`floor`), and leftover cents go to **savings** (or to the #1 debt if a rule says "all to debt").
 
 ## Inputs
 ```ts
@@ -52,13 +54,31 @@ Simulate the month day by day. Order within a day: paycheck credits first, then 
 - on each base payday: `pool += R − essentialsPerPaycheck`
 - on each due date: `pool −= bill`
 - If `pool` would go below 0 on any day → **timing gap** of `g` cents. Fix it by moving `g` into the reserve of the latest base paycheck before that date, taken from that paycheck's remainder in this order: **fun → savings → extra debt → pond**. If that's not enough, show a **dry channel** warning: "You're short $X for <bill> on <date>."
+- **A timing gap may take fun to $0 on that paycheck.** Bills come before fun. ("Fun always gets 20%" only protects fun from the *pond and the split*, not from a bill that's actually due.) Show the reason on that paycheck: "Fun paused this week to cover Rent on the 1st."
+- **Gap before the first payday of the month** (no earlier base paycheck in this month to take from): straight **dry channel** warning with the amount. Never reach back into a past month — that money is already spent. In steady state this doesn't happen, because each month's paychecks also refill the pool for next month's early bills (see "Required pool start").
+- **Money a top-up adds stays in the pool.** It becomes part of next month's starting pool, so the same gap doesn't come back. Don't hand it back to other channels.
 - Bonus paychecks never fund the pool.
+
+### Required pool start
+`requiredPoolStart(month)` = the smallest starting pool that keeps the pool ≥ 0 all month. Compute: run Step 4 from `pool = 0` with no top-ups and take `max(0, −lowestBalance)`.
+For the worked example: lowest running balance from 0 is −988.25 on Jan 5 → `requiredPoolStart = 98825` ($988.25). The example's $1,200 start is above it, so no gap.
+Shown in onboarding step 7 and in the "bills pool" channel sheet ("You need $988.25 set aside at the start of the month").
+
+## Setup month (first month, user signs up mid-month)
+The engine plans **only the rest of the month** from the sign-up date:
+- Paychecks: only paydays **on or after** today. Base vs bonus is still decided by the full calendar month (if today is the 20th of a 5-Friday month, only the Fridays still to come count, and the 5th Friday is still the bonus).
+- Bills and debt minimums: only those **due on or after** today.
+- Essentials: `essentials × remainingBasePaychecks / baseCount`.
+- **Pool catch-up:** the setup month's reserve must also build next month's starting pool. `catchUp = max(0, requiredPoolStart(nextMonth) − poolStartCents)`, spread over the remaining base paychecks (`ceil`) and added to each one's reserve.
+- If the remaining paychecks can't cover remaining bills + catch-up: fun pauses first (same order as a timing gap), then dry-channel warnings. The month is marked **"Setup month"** in the UI and doesn't count as a level.
+- No remaining base paychecks this month (signed up after the last payday): show a "Your plan starts on <next month 1st>" screen with next month's plan as a preview.
+- From the 1st of next month the normal engine runs.
 
 ## Step 5 — The waterfall (per base paycheck)
 ```
 P = paycheck amount
 reserve = R (+ any timing-gap top-up)
-if P < reserve: reserve = P, shortfall = reserve − P → add to next base paycheck's reserve, warn
+if P < reserve: shortfall = reserve − P; reserve = P → add shortfall to next base paycheck's reserve, warn
 X   = P − reserve                 // remainder
 fun = floor(X × 0.20)             // fun always gets its 20%, even while filling the pond
 Y   = X − fun
@@ -74,7 +94,7 @@ Why fun is never zero: a plan that gives you $0 to enjoy for 2 months gets aband
 
 **Extra debt** goes to the debt with `rank = 1`. If it's more than that debt's remaining balance (after its minimum), the overflow goes to rank 2, and so on. If every debt is paid, overflow → savings.
 
-**Savings** fills savings goals in rank order; with no goals, it goes to a general "Savings reservoir".
+**Savings** fills savings goals in rank order. Every user has a default goal **"General savings"** (created automatically, no target, always ranked last, can't be deleted) that catches anything left over — this is the "Savings reservoir".
 
 ## Step 6 — Debt paid off → rollover
 When a debt reaches 0, its minimum payment does **not** leave F. It becomes **rollover**: it stays in the reserve and is paid 100% to the current #1 debt on the old due date. (Classic snowball rollover — keeps payoff fast.) When all debts are paid, rollover ends and F drops; the extra remainder flows through the normal split.
@@ -98,7 +118,7 @@ interface AllocationOverride {
 - Lowering `reserve` below R is allowed but triggers a re-run of Step 4 and shows any dry-channel warnings.
 
 ## Debt projections
-Monthly simulation per debt: `interest = floor(balance × aprBps / 10000 / 12)`, then pay minimum, then extra in rank order, then rollover. Monthly extra = sum of that month's planned `extraDebt` + bonus waves (use real paycheck calendar for the next 36 months, then average). Outputs:
+Monthly simulation per debt: `interest = ceil(balance × aprBps / 10000 / 12)`, then pay minimum, then extra in rank order, then rollover. Monthly extra = sum of that month's planned `extraDebt` + bonus waves (use real paycheck calendar for the next 36 months, then average). Outputs:
 - payoff month for each debt, overall **debt-free date**, total interest
 - the same for "snowball" and "avalanche" orders (for the onboarding comparison)
 - **Debt impact**: `impactOf(amountCents)` = run once with an extra one-time payment of `amountCents` to #1 today vs baseline → difference in days of the debt-free date and in total interest. Used for "Skip this $40 → debt-free 3 days sooner".
@@ -147,3 +167,9 @@ Jan 29 (5th Friday) = bonus wave → $700.00 to #1 debt.
 - [ ] Yearly bill → monthly sinking fund
 - [ ] Debt that never ends (min ≤ interest) is flagged
 - [ ] Property test: for every paycheck, sum of channels == P exactly
+- [ ] `requiredPoolStart` for the worked example == 98825
+- [ ] Gap before the month's first payday → dry-channel warning, no reach-back
+- [ ] Timing-gap top-up takes fun to 0 with a reason; extra stays in pool at month end
+- [ ] Setup month: sign up on Jan 20 2027 (worked example) → plans Jan 22 & 29 only; Jan 29 still the bonus wave; catch-up for Feb's required pool start
+- [ ] Weekly bill equivalent rounds up (e.g. $10.00 weekly → `ceil(1000 × 52 / 12)` = 4334)
+- [ ] Default "General savings" goal receives savings when no other goals
