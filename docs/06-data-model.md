@@ -154,6 +154,17 @@ Metadata only — **no file, no raw text**.
 ### challenges / user_challenges
 `challenges` is a global, read-only table (no user_id; RLS: select for authenticated). `user_challenges`: `challenge_id, starts_on, ends_on, status (active|won|lost)`.
 
+## As built (M2, Builder)
+- **Grants:** since Supabase's 2026 change, new tables aren't exposed to the Data API automatically. Each migration grants `authenticated` exactly what it needs, next to the table's RLS. `anon` gets nothing. `service_role` only has write access to `challenges`.
+- **Balances only through movements:** `debts.balance_cents`, `savings_goals.saved_cents`, `bills.set_aside_cents` and `pond.balance_cents` can be set on insert, but `authenticated` has no UPDATE grant on them (column-level grants). They change only through two RPCs, which insert the movement and update the balance in one transaction:
+  - `apply_movement(kind, amount, date, debt/goal/bill/schedule ids, channel, pay_date, note, source)`: every kind except `balance_correction`. `from_pond` / `from_savings` can't go below 0. `debt_payment` floors at 0 and sets `paid_off_at`.
+  - `correct_balance(target, id, new_balance, date, note)` ("Update balance"): stores the **signed** difference as `balance_correction` (the one exception to "amount always positive"), sets or clears `paid_off_at`.
+  - Both are `SECURITY DEFINER` with `search_path = ''`, check `auth.uid()` and that every referenced row is the caller's, and are executable by `authenticated` only.
+- **`movements`:** users can only read; rows are written by the RPCs.
+- **Cross-user references:** FKs between user tables are composite `(x_id, user_id)`, so a row can't point at another user's account, schedule, bill, debt, goal or import.
+- **Sign-up:** a trigger (`private.handle_new_user`) creates the profile, the pond row and the default "General savings" goal (`rank 1000000`). Users can't insert or delete a default goal.
+- **`reorder_debts(ids[])`:** sets ranks in one statement (the unique rank is deferrable).
+
 ## Account deletion
 "Delete account" in Me → server action using the service role deletes `auth.users` row; `on delete cascade` removes everything. No soft delete for user data.
 

@@ -48,6 +48,7 @@ You and Planner can't talk directly; Aryan carries messages. The repo is our sha
 pnpm dev          # local dev
 pnpm test         # vitest unit tests (engine lives here)
 pnpm test:e2e     # playwright
+pnpm test:db      # RLS + RPC integration tests against the hosted dev project (needs SUPABASE_SECRET_KEY)
 pnpm lint && pnpm typecheck
 pnpm supabase db push      # apply new migrations to the linked hosted dev project
 pnpm supabase gen types typescript --linked > src/lib/db/types.ts

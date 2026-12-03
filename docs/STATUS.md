@@ -2,7 +2,7 @@
 
 _Updated by Builder Claude at the end of every session._
 
-**Current milestone:** M1 — Money engine ✅ done, merged into `main` (2026-12-03, after Planner review). Next: M2
+**Current milestone:** M2 — Database + manual onboarding (in progress, branch `m2-db`)
 **Last updated:** 2026-12-03 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
@@ -60,5 +60,9 @@ _Updated by Builder Claude at the end of every session._
    - D. Onboarding steps 3–7 (react-hook-form + Zod, validation rules from docs/02, card → debt link, drag order with snowball/avalanche chips + `compareStrategies`), then engine output as a plain list on /river
    - Done when: Aryan enters his real income, bills and debts and sees the engine output as a plain list
 
+## M2 progress (branch `m2-db`, not pushed)
+- `supabase init` done (`supabase/config.jsonc`). 4 migrations written, **not yet applied**: core tables, movements + `apply_movement` / `correct_balance`, sign-up defaults trigger, import / spend tables. See docs/06 "As built"
+- RLS + RPC integration tests in `tests/db/` (`pnpm test:db`, 25 tests). They skip without `SUPABASE_SECRET_KEY`, so they haven't run yet
+
 ## Blockers
-- None
+- `supabase login` / `link` hasn't happened (no access token, no project ref) and `SUPABASE_SECRET_KEY` in `.env.local` is empty. Needed to push the migrations and run `pnpm test:db`
