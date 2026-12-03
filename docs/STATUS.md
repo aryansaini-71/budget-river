@@ -2,7 +2,7 @@
 
 _Updated by Builder Claude at the end of every session._
 
-**Current milestone:** M1 — Money engine ✅ built (branch `m1-engine`, PR pending); 2 Planner questions open
+**Current milestone:** M1 — Money engine ✅ built; PR open, waiting for Planner review (don't merge before)
 **Last updated:** 2026-12-03 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
@@ -37,7 +37,7 @@ _Updated by Builder Claude at the end of every session._
 ## Planner update 2 (applied 2026-12-03, approved by Aryan)
 - Weekly/biweekly bills: `anchor_date`. Yearly bills: per-bill set-aside (`set_aside_cents`, `to_bill_set_aside` movement), kept out of the pool and `requiredPoolStart`. Docs 02, 03, 06 updated
 
-## M1 progress (branch `m1-engine`, not pushed yet)
+## M1 progress (branch `m1-engine`, pushed)
 - Done, test-first (65 tests green): `lib/money.ts` (integer cents, BigInt multiply-divide), dates, Step 1 paydays (incl. bonus paychecks and overrides), Steps 2–3 (F, R, yearly set-asides), Step 4 (pool simulation, timing-gap top-ups, dry warnings, `requiredPoolStart` = 98825), Step 5 waterfall, Step 7 bonus wave, routing to debts by rank and goals, `planMonth()` in `src/lib/engine/index.ts`
 - Worked example passes to the cent; property test (300 random months): channels always add up to P
 - Small details the spec left open are in docs/03 "Implementation notes"
@@ -48,12 +48,12 @@ _Updated by Builder Claude at the end of every session._
 - No open Planner questions
 
 - M1 rest done, test-first: setup month (`planFromDate`), Step 6 rollover + month-to-month balances, allocation overrides (capped warnings, Step 4 re-run on reserve changes, `unmatchedOverrides`), debt projections (`projectDebts`, `compareStrategies`, `impactOf`, "This debt is growing", 600-month cap). 101 engine tests + 8 others green
-- Open: 2 [for Planner] questions (setup-month pool overshoot; debt-free date day). See QUESTIONS.md
+- Planner update 7 applied (approved by Aryan): pool build from the projected month-end pool (setup month no longer overshoots), debt-free date shown as month + year in the UI (docs/04)
+- No open Planner questions
 
 ## Next
-1. Push `m1-engine` and open the M1 PR (needs Aryan's OK)
-2. After Planner answers: adjust the setup-month pool build if (a) is chosen
-3. M2 per docs/08
+1. Planner reviews the M1 PR; merge after that (Aryan)
+2. M2 per docs/08
 
 ## Blockers
 - None

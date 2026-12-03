@@ -130,8 +130,18 @@ function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>
   const need = fixedMonthlyNeed(input);
   const reserveBySchedule = reservePerPaycheck(need.totalCents, input.paySchedules);
   const poolTargetCents = input.poolTargetCents ?? poolTarget(input);
-  const poolBuild = Math.max(0, poolTargetCents - input.poolStartCents);
-  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input, poolBuild, reserveAdjust), poolDebitsInMonth(input), {
+  const debits = poolDebitsInMonth(input);
+  // Pool build (Planner update 7): target − the month-end pool without a build.
+  // Projected without timing-gap top-ups (a build paid from the start of the
+  // month removes the need for them, so counting them would fall short) and
+  // without the user's reserve overrides (so the build never undoes them;
+  // next month's build makes up the difference).
+  const projectedEndCents = simulatePool(input.poolStartCents, planBasePaychecks(input, 0), debits, {
+    fixGaps: false,
+    unpaidIn: input.unpaidCarryIn,
+  }).endCents;
+  const poolBuild = Math.max(0, poolTargetCents - projectedEndCents);
+  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input, poolBuild, reserveAdjust), debits, {
     unpaidIn: input.unpaidCarryIn,
   });
   const base = pool.paychecks; // funded, with catch-ups

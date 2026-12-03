@@ -264,6 +264,15 @@ describe("month to month", () => {
   });
 });
 
+describe("pool build from the projected month-end pool (Planner update 7)", () => {
+  it("a timing-gap top-up isn't counted as built: start $900 → January ends exactly at the target", () => {
+    const plan = planMonth(workedExample({ poolStartCents: 90000 }));
+    expect(plan.paychecks.filter((x) => x.kind === "base").map((x) => x.poolBuildCents)).toEqual([13000, 13000, 13000, 13000]);
+    expect(plan.pool.topUps).toEqual([]);
+    expect(plan.pool.endCents).toBe(TARGET);
+  });
+});
+
 describe("poolTarget — highest requiredPoolStart over the next 12 months", () => {
   it("worked example, Jan–Dec 2027: 142000 (May and Aug: rent + car loan before the first Friday)", () => {
     expect(poolTarget(workedExample())).toBe(142000);

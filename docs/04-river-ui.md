@@ -19,6 +19,7 @@ Top → bottom:
 2. **Next payday card**: "Friday · $700.00 → Bills 531.75 · Debt 84.12 · Save 50.48 · Fun 33.65". Tap → paycheck detail.
 3. **The river** (≈ 55% of screen height).
 4. Three stat chips: **Safe to spend this week** (fun left) · **Debt-free date** · **Saved this month**.
+   - **Debt-free date is shown as month + year** ("Mar 2028"), never a day. Days appear only for impact deltas ("1 day sooner"). The engine's day is for calculations only (Planner update 7).
 5. Alerts strip (only if any): dry channel, category over limit, new leak found.
 
 Tap a channel → channel sheet (bottom sheet): planned vs done this month, upcoming items, overrides with notes.

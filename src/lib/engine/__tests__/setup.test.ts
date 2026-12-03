@@ -32,11 +32,10 @@ describe("setup month (planFromDate)", () => {
   it("pool build is spread over the remaining base paychecks", () => {
     const plan = planMonth(jan20());
     expect(plan.poolTargetCents).toBe(142000);
-    // Gap 22000, one base paycheck left; it can give at most its X (16825).
-    expect(plan.paychecks[0]).toMatchObject({ poolBuildCents: 16825, remainderCents: 0, funCents: 0 });
-    // As specced (build = target − start), the pool overshoots: 120000 − 14000 + 43175 + 16825 − 9000.
-    // [for Planner] question in QUESTIONS.md.
-    expect(plan.pool.endCents).toBe(157000);
+    // Planner update 7: build = target − projected month end without a build
+    // = 142000 − (120000 − 14000 + 43175 − 9000) = 142000 − 140175 = 1825.
+    expect(plan.paychecks[0]).toMatchObject({ poolBuildCents: 1825, remainderCents: 15000, funCents: 3000 });
+    expect(plan.pool.endCents).toBe(142000); // at the target, not above
   });
 
   it("no base paycheck left (sign up after the last one): flagged, nothing planned from base pay", () => {
