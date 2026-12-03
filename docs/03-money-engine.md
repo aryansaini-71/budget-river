@@ -156,7 +156,20 @@ Details the spec left open, as built in `src/lib/engine/`. Items marked ✅ were
 - **Semimonthly** pay is on the 1st and the 15th. **Monthly** pay uses the anchor's day, clamped to short months.
 - ✅ **Extra debt past every balance** (all debts paid this month) flows to savings. **Savings** fill goals with a target in rank order; the default goal (no target) takes the rest.
 - **Same-day paychecks** from different schedules are ordered by schedule id.
-- **Setup month (`planFromDate`):** not built yet; it will be an optional `EngineInput` field.
+- **Setup month (`EngineInput.planFromDate`):** a date inside the plan month after the 1st makes it a setup month; on the 1st or in another month it's ignored. Each remaining base paycheck works like a normal one: same R, same essentials and yearly per paycheck (`share × remaining / baseCount`, ceil). Bills, minimums and rollover before the date are left out, so `requiredPoolStart` covers only the rest of the month. `poolTarget` uses the setup month's remaining days for month 0 and full months after. `MonthPlan.setupMonth` and `noBasePaychecksLeft` drive the UI; `nextMonthInput` drops `planFromDate`.
+- **Step 6 rollover:** `rolloverCents` = minimums of paid-off debts (balance 0) while any debt remains; paid to active debts in rank order on the old due date (overflowing down the ranks), as one pool debit "<debt> rollover".
+- **Debt room this month:** extra can pay a debt's balance **plus this month's interest** (`ceil(balance × apr / 12)`, as in the projections) minus its minimum and any rollover it receives. Without the interest a debt would never reach exactly $0.
+- **`nextMonthInput` balances:** each debt = balance + one month's interest − minimum (if its due date was in the plan) − extra − rollover received, never below 0. Goals get their `savingsTo`. The app replaces these with real balances when it has them.
+- **Overrides:**
+  - Applied in the order stored, after the split and any timing-gap top-ups. Setting a channel above its amount takes the difference from `absorbFrom`; if that isn't enough it's capped (absorbing channel at 0), kept, and the paycheck gets an `overrideCapped` warning with the note. Setting it lower gives the difference to `absorbFrom`. Extra debt and savings are routed to debts / goals after overrides.
+  - **Reserve override:** the month is planned once without overrides to see what `absorbFrom` holds, then again with the reserve change, so Step 4 re-runs (top-ups, dry-channel warnings, catch-ups follow). Raising is capped at what `absorbFrom` held; lowering can't go below catch-up + essentials + yearly (money that never enters the pool). Money freed by lowering the reserve is not available to timing-gap top-ups (otherwise a top-up would undo the override). On a bonus paycheck a reserve override can't apply (warning, applied 0).
+  - An override whose paycheck doesn't exist this month is kept and returned in `unmatchedOverrides`.
+- **Debt projections** (`projections.ts`):
+  - Debt money per month = all debts' minimums (paid-off debts' minimums keep flowing as rollover) + that month's planned extra debt + bonus waves. The 36 calendar months come from chained `planMonth` runs with debts kept as today (pond, pool and goals carry forward); after that, their average (floor).
+  - Each month: interest (ceil), then minimums, then the rest to debts in order (ranked = user's ranks; snowball = smallest balance today; avalanche = highest APR; ties by rank).
+  - **Debt-free date:** the payoff month; the day = `ceil(daysInMonth × moneyUsed / moneyAvailable)` that month (min 1). This makes `impactOf` show days instead of whole months.
+  - `growing` = minimum ≤ this month's interest ("This debt is growing"). 600-month cap → `payoffMonth` / `debtFreeDate` null.
+  - Worked example (pond full, start $1,420): Visa paid Apr 2027, car loan Mar 2028, debt-free 2028-03-28, total interest $749.75. `impactOf($40)` = 1 day sooner, $4.90 interest saved.
 
 ## Worked example (must pass as a unit test)
 Weekly pay **$700.00** on Fridays. Month: **January 2027** (Fridays: 1, 8, 15, 22, 29 → 4 base + 1 bonus).
@@ -221,17 +234,17 @@ Also tested: starting at exactly $988.25, January builds `10794 × 3 + 10793` an
 - [x] Next month's `poolStartCents` = this month's ending pool; `poolShort` warning when below `requiredPoolStart`
 - [x] `poolTarget` for the worked example (Jan–Dec 2027) = 142000; recomputes when a bill is added; yearly bills don't change it
 - [x] Start at $988.25 → January builds toward the target, so February 2027 doesn't open short
-- [ ] Debt paid mid-month → overflow to #2, rollover next month
+- [x] Debt paid mid-month → overflow to #2, rollover next month
 - [x] No debts → 80/20 savings/fun
-- [ ] Allocation override with note survives a recalculation
+- [x] Allocation override with note survives a recalculation
 - [x] Yearly bill set-aside: $1,200 due in 3 months, $0 saved → $400/month for 3 months, then $100/month
 - [x] Adding a yearly bill does not change `requiredPoolStart` (worked example stays 98825)
 - [x] Weekly/biweekly bills debit the pool on dates generated from `anchorDate`
-- [ ] Debt that never ends (min ≤ interest) is flagged
+- [x] Debt that never ends (min ≤ interest) is flagged
 - [x] Property test: for every paycheck, sum of channels == P exactly
 - [x] `requiredPoolStart` for the worked example == 98825
 - [x] Gap before the month's first payday → dry-channel warning, no reach-back
 - [x] Timing-gap top-up takes fun to 0 with a reason; extra stays in pool at month end
-- [ ] Setup month: sign up on Jan 20 2027 (worked example) → plans Jan 22 & 29 only; Jan 29 still the bonus wave; catch-up for Feb's required pool start
+- [x] Setup month: sign up on Jan 20 2027 (worked example) → plans Jan 22 & 29 only; Jan 29 still the bonus wave; catch-up for Feb's required pool start
 - [x] Weekly bill equivalent rounds up (e.g. $10.00 weekly → `ceil(1000 × 52 / 12)` = 4334)
 - [x] Default "General savings" goal receives savings when no other goals

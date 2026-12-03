@@ -2,7 +2,7 @@
 
 _Updated by Builder Claude at the end of every session._
 
-**Current milestone:** M1 — Money engine (in progress, branch `m1-engine`)
+**Current milestone:** M1 — Money engine ✅ built (branch `m1-engine`, PR pending); 2 Planner questions open
 **Last updated:** 2026-12-03 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
@@ -47,9 +47,13 @@ _Updated by Builder Claude at the end of every session._
 - Planner update 6 applied (approved by Aryan): worked example starts at $1,420; second example "Building the pool" ($1,200 start) in docs/03 and tests
 - No open Planner questions
 
+- M1 rest done, test-first: setup month (`planFromDate`), Step 6 rollover + month-to-month balances, allocation overrides (capped warnings, Step 4 re-run on reserve changes, `unmatchedOverrides`), debt projections (`projectDebts`, `compareStrategies`, `impactOf`, "This debt is growing", 600-month cap). 101 engine tests + 8 others green
+- Open: 2 [for Planner] questions (setup-month pool overshoot; debt-free date day). See QUESTIONS.md
+
 ## Next
-1. M1 rest: setup month (`planFromDate`, Jan 20 2027 test), Step 6 rollover (debt paid mid-month), allocation overrides with notes, debt projections + `impactOf`, never-ending debt flag
-2. Push `m1-engine` and open a PR once M1 is complete
+1. Push `m1-engine` and open the M1 PR (needs Aryan's OK)
+2. After Planner answers: adjust the setup-month pool build if (a) is chosen
+3. M2 per docs/08
 
 ## Blockers
 - None
