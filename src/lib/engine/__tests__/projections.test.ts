@@ -91,7 +91,7 @@ describe("impactOf — 'Skip this $40 → debt-free N days sooner'", () => {
     const big = impactOf(input, 400000);
     expect(small.interestSavedCents).toBeGreaterThan(0);
     expect(small.daysSooner).toBeGreaterThanOrEqual(0);
-    expect(big.daysSooner).toBeGreaterThan(small.daysSooner);
+    expect(big.daysSooner).toBeGreaterThan(small.daysSooner!);
     expect(big.interestSavedCents).toBeGreaterThan(small.interestSavedCents);
   });
 });
