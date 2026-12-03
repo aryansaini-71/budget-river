@@ -1,0 +1,137 @@
+# 06 — Data model (Supabase Postgres)
+
+Conventions:
+- Every table: `id uuid pk default gen_random_uuid()`, `user_id uuid not null references auth.users on delete cascade`, `created_at timestamptz default now()`, `updated_at timestamptz`.
+- Money: `bigint` cents, suffix `_cents`. Rates: `int` basis points, suffix `_bps`.
+- **RLS on every table**: `using (user_id = auth.uid())` and `with check (user_id = auth.uid())` for select/insert/update/delete. Index every `user_id`.
+- Migrations in `supabase/migrations/`, one per change. Never edit an applied migration.
+
+## Tables
+
+### profiles
+| column | type | notes |
+|---|---|---|
+| user_id | uuid pk | = auth.users.id |
+| display_name | text | |
+| currency | text | default 'CAD' |
+| timezone | text | e.g. 'America/Edmonton' |
+| pond_target_cents | bigint | default 100000 |
+| bonus_rule | text | 'debt' \| 'savings' \| 'normal', default 'debt' |
+| onboarding_step | int | resume point |
+
+### accounts
+| nickname | text | "Main chequing" |
+| bank | text | "RBC" |
+| type | text | chequing \| savings \| credit_card \| line_of_credit \| cash |
+| last4 | char(4) null | check `last4 ~ '^\d{4}$'` |
+| credit_limit_cents | bigint null | cards / LOC only |
+| archived | bool | |
+
+### pay_schedules
+| name | text | "Amazon" |
+| amount_cents | bigint | take-home |
+| frequency | text | weekly \| biweekly \| semimonthly \| monthly |
+| anchor_date | date | a known payday |
+| account_id | uuid null fk accounts | |
+| active | bool | |
+
+### paycheck_overrides
+| schedule_id | uuid fk | |
+| pay_date | date | unique (schedule_id, pay_date) |
+| amount_cents | bigint | |
+| received | bool | "Mark as received" |
+
+### bills
+| name | text | |
+| amount_cents | bigint | |
+| frequency | text | monthly \| weekly \| biweekly \| yearly |
+| due_day | smallint | 1–31 |
+| due_month | smallint null | yearly bills only |
+| category | text | |
+| account_id | uuid null fk | |
+| source | text | 'manual' \| 'statement' |
+
+### essentials
+| name | text | "Groceries" |
+| monthly_cents | bigint | |
+
+### debts
+| name | text | |
+| kind | text | credit_card \| car_loan \| student_loan \| personal_loan \| line_of_credit \| other |
+| account_id | uuid null fk | set when created from a card in onboarding step 5 |
+| original_balance_cents | bigint | for the health bar |
+| balance_cents | bigint | current |
+| apr_bps | int | |
+| min_payment_cents | bigint | |
+| due_day | smallint | |
+| rank | int | payoff order, unique per user (deferrable) |
+| paid_off_at | date null | |
+
+### savings_goals
+| name | text | |
+| target_cents | bigint | |
+| saved_cents | bigint | |
+| rank | int | |
+| target_date | date null | |
+
+### pond
+One row per user: `balance_cents bigint`.
+
+### month_plans
+Snapshot of engine output for a month (so history doesn't change when settings change).
+| year | smallint | |
+| month | smallint | unique (user_id, year, month) |
+| engine_version | text | |
+| input_json | jsonb | the EngineInput used |
+| output_json | jsonb | full engine output |
+| status | text | 'active' \| 'complete' |
+
+Current month is recomputed on every relevant change; on month end the row is frozen (`status = 'complete'`).
+
+### allocation_overrides
+| pay_date | date | |
+| schedule_id | uuid fk | |
+| channel | text | reserve \| pond \| extraDebt \| savings \| fun |
+| amount_cents | bigint | |
+| absorb_from | text | default 'fun' |
+| note | text null | |
+
+### transactions
+| account_id | uuid null fk | |
+| date | date | |
+| description | text | raw merchant text (redacted) |
+| merchant_key | text | normalized for grouping |
+| amount_cents | bigint | + in / − out |
+| category | text | |
+| note | text null | |
+| source | text | 'import' \| 'manual' |
+| import_id | uuid null fk imports | |
+| dedupe_hash | text | unique (user_id, dedupe_hash) |
+
+### imports
+Metadata only — **no file, no raw text**.
+| bank | text null | |
+| period_start / period_end | date | |
+| tx_count | int | |
+| balance_check_ok | bool | |
+| status | text | processing \| needs_review \| done \| failed |
+
+### recurring_merchants
+| merchant_key | text | |
+| kind | text | subscription \| income \| bill \| debt_payment |
+| avg_amount_cents | bigint | |
+| interval_days | int | |
+| status | text | detected \| kept \| cancel_reminder \| dismissed |
+
+### category_limits
+| category | text | unique (user_id, category) |
+| monthly_cents | bigint | |
+
+### challenges / user_challenges
+`challenges` is a global, read-only table (no user_id; RLS: select for authenticated). `user_challenges`: `challenge_id, starts_on, ends_on, status (active|won|lost)`.
+
+## Account deletion
+"Delete account" in Me → server action using the service role deletes `auth.users` row; `on delete cascade` removes everything. No soft delete for user data.
+
+## RLS test (required for every table)
+In `supabase/tests/` (pgTAP) or an integration test: create user A and B, insert a row as A, assert B can't select/update/delete it.

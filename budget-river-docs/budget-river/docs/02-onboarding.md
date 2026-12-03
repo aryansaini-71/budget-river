@@ -1,0 +1,93 @@
+# 02 — Onboarding
+
+Goal: sign-up → first river in under 5 minutes. Every step after sign-in can be skipped and finished later from Settings; the river shows "Unfinished setup" until income + fixed expenses exist.
+
+## Flow
+
+```
+Sign in
+  └─ 1. Upload last month's statement (optional)  ──skip──┐
+        └─ 2. "Here's your last month" report             │
+  ┌──────────────────────────────────────────────────────┘
+  3. Income
+  4. Fixed expenses
+  5. Accounts & cards
+  6. Debts (+ drag to order)
+  7. Starting balance + safety pond
+  8. First river 🎉
+```
+
+If a statement was uploaded, steps 3–6 open **pre-filled** with what the AI found. The user only confirms, edits or deletes. Each pre-filled item shows a small "found in statement" tag.
+
+## Step details
+
+### 0. Sign in
+- Supabase Auth: email magic link + Google. No passwords in v1.
+- Create `profiles` row: display name, currency (CAD), timezone (from browser).
+
+### 1. Upload statement (optional)
+- Accept 1–3 PDFs (one month per account is ideal). Max 10 MB each.
+- Copy: "We read it, pull out the transactions, then delete the file. We never keep your statement."
+- Processing → `05-statement-import.md`.
+- Buttons: **Upload** / **Skip, I'll type it**.
+
+### 2. Last-month report
+Shown only if a statement was uploaded. One scrollable card stack:
+1. Money in vs money out for the month.
+2. Top 3 spending categories.
+3. **Leaks found**: recurring charges, delivery apps, bank fees, interest charges — with $ total per month and per year ("$48/month → $576/year").
+4. One line: "If half of this went to your Visa, you'd be debt-free X months sooner." (Uses engine debt simulation; only if debts were detected.)
+CTA: **Build my plan →**
+
+### 3. Income
+Fields:
+- Take-home amount per paycheck (after tax) — `amount_cents`
+- Frequency: weekly / bi-weekly / semi-monthly (1st & 15th) / monthly
+- Next payday (date)
+- Which account it lands in (optional; links to step 5)
+- "Do you have a second income?" → add another (v1 supports multiple pay schedules)
+
+Pre-fill: repeated deposits with the same description, ~same amount, regular interval.
+
+### 4. Fixed expenses
+List of rows: name · amount · due day · frequency (monthly / weekly / bi-weekly / yearly) · paid from (account, optional) · category.
+- Quick-add chips: Rent, Phone, Internet, Insurance, Gym, Transit pass, Streaming.
+- Yearly bills are converted to a monthly set-aside by the engine (`03`).
+
+Pre-fill: same merchant + same amount (±5%) in consecutive months, or known subscription merchants.
+
+**Everyday essentials** (second section on the same screen): groceries, gas, transit, pharmacy — one monthly estimate each. These aren't bills with a due date; the engine spreads them evenly across paychecks (`03`, Step 3). Pre-fill: the statement's monthly total for grocery / gas / transit categories, rounded up to the nearest $10.
+
+### 5. Accounts & cards
+Rows: nickname · bank · type · last 4 (optional).
+Types: `chequing`, `savings`, `credit_card`, `line_of_credit`, `cash`.
+- **Never** ask for or accept full account/card numbers. Validate: last 4 must be exactly 4 digits.
+- If type is `credit_card` or `line_of_credit`, expand inline: current balance, interest rate (APR %), credit limit, payment due day, minimum payment. **These rows automatically create a linked debt in step 6** (no double entry).
+
+Why we need card type: credit card purchases aren't money gone yet — they become part of the card's bill. Line of credit and credit cards are debts.
+
+### 6. Debts
+Rows: name · type (credit card / car loan / student loan / personal loan / line of credit / other) · balance · APR % · minimum monthly payment · due day.
+- Linked card debts from step 5 already appear here.
+- **Drag handles to set payoff order.** Helper chips under the list:
+  - "Smallest balance first" (snowball) — reorders for them
+  - "Highest interest first" (avalanche) — reorders for them
+  - Shows: total interest + debt-free date for current order vs the other option.
+
+### 7. Starting balance + safety pond
+- "How much is in your chequing right now?" → seeds the bills pool (see `03`).
+- "Do you already have emergency savings?" → seeds the safety pond. Default target $1,000 (editable).
+
+### 8. First river
+Run the engine for the current month, render the river (`04`), confetti-free but satisfying fill animation. Show 3 numbers: next payday, safe-to-spend this week, debt-free date.
+
+## Validation rules
+- Amounts > 0 and < $1,000,000.
+- APR 0–60%.
+- Due day 1–31 (if > days in month, engine uses last day of month).
+- If total fixed expenses + debt minimums > monthly income → show a warning before the first river: "Your bills are bigger than your income by $X/month." The river still renders with a dry channel; no hard block.
+
+## Edge cases
+- Statement for a credit card (no income deposits): only fill expenses/debts.
+- User skips everything: river shows an empty riverbed with "Add your income to fill the river."
+- Pay frequency semi-monthly: treated as 2 base paychecks/month, never a bonus wave.
