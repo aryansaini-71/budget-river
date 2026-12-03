@@ -136,6 +136,17 @@ Monthly simulation per debt: `interest = ceil(balance × aprBps / 10000 / 12)`, 
 - **Debt impact**: `impactOf(amountCents)` = run once with an extra one-time payment of `amountCents` to #1 today vs baseline → difference in days of the debt-free date and in total interest. Used for "Skip this $40 → debt-free 3 days sooner".
 - Cap the simulation at 600 months; if a debt never ends (minimum ≤ interest), flag it "This debt is growing".
 
+## Implementation notes (Builder, M1)
+Details the spec leaves open, as built in `src/lib/engine/`. Planner: change any of these by spec update.
+- **Essentials and yearly set-asides per paycheck:** split evenly over the month's base paychecks (all schedules together), each part rounded up, the last base paycheck takes what's left. Both are part of R and never enter the pool.
+- **Dry channel:** when a bill can't be covered even after a top-up, the warning shows the missing amount and the pool is treated as 0 (not negative) for the rest of the month.
+- **Top-up source:** the latest base paycheck on or before the bill's date, from its remainder X only, taken fun → savings → extra debt → pond.
+- **Semimonthly** pay is on the 1st and the 15th. **Monthly** pay uses the anchor's day, clamped to short months.
+- **Extra debt past every balance** (all debts paid this month) flows to savings. **Savings** fill goals with a target in rank order; the default goal (no target) takes the rest.
+- **Small remainder warning:** a base paycheck with X < $50.00 gets a `smallRemainder` warning; the split still runs.
+- **Same-day paychecks** from different schedules are ordered by schedule id.
+- **Setup month (`planFromDate`):** not built yet; it will be an optional `EngineInput` field.
+
 ## Worked example (must pass as a unit test)
 Weekly pay **$700.00** on Fridays. Month: **January 2027** (Fridays: 1, 8, 15, 22, 29 → 4 base + 1 bonus).
 
@@ -169,21 +180,21 @@ Weekly pay **$700.00** on Fridays. Month: **January 2027** (Fridays: 1, 8, 15, 2
 Jan 29 (5th Friday) = bonus wave → $700.00 to #1 debt.
 
 ## Test checklist
-- [ ] Worked example above, to the cent
-- [ ] 5-Friday month, 4-Friday month, biweekly with 3 paydays, semimonthly, monthly
-- [ ] Paycheck override lower than R → shortfall carried, warning
-- [ ] Timing gap (rent due before first payday, pool too small) → top-up from fun first
+- [x] Worked example above, to the cent
+- [x] 5-Friday month, 4-Friday month, biweekly with 3 paydays, semimonthly, monthly
+- [x] Paycheck override lower than R → shortfall carried, warning
+- [x] Timing gap (rent due before first payday, pool too small) → top-up from fun first
 - [ ] Debt paid mid-month → overflow to #2, rollover next month
-- [ ] No debts → 80/20 savings/fun
+- [x] No debts → 80/20 savings/fun
 - [ ] Allocation override with note survives a recalculation
-- [ ] Yearly bill set-aside: $1,200 due in 3 months, $0 saved → $400/month for 3 months, then $100/month
-- [ ] Adding a yearly bill does not change `requiredPoolStart` (worked example stays 98825)
-- [ ] Weekly/biweekly bills debit the pool on dates generated from `anchorDate`
+- [x] Yearly bill set-aside: $1,200 due in 3 months, $0 saved → $400/month for 3 months, then $100/month
+- [x] Adding a yearly bill does not change `requiredPoolStart` (worked example stays 98825)
+- [x] Weekly/biweekly bills debit the pool on dates generated from `anchorDate`
 - [ ] Debt that never ends (min ≤ interest) is flagged
-- [ ] Property test: for every paycheck, sum of channels == P exactly
-- [ ] `requiredPoolStart` for the worked example == 98825
-- [ ] Gap before the month's first payday → dry-channel warning, no reach-back
-- [ ] Timing-gap top-up takes fun to 0 with a reason; extra stays in pool at month end
+- [x] Property test: for every paycheck, sum of channels == P exactly
+- [x] `requiredPoolStart` for the worked example == 98825
+- [x] Gap before the month's first payday → dry-channel warning, no reach-back
+- [x] Timing-gap top-up takes fun to 0 with a reason; extra stays in pool at month end
 - [ ] Setup month: sign up on Jan 20 2027 (worked example) → plans Jan 22 & 29 only; Jan 29 still the bonus wave; catch-up for Feb's required pool start
-- [ ] Weekly bill equivalent rounds up (e.g. $10.00 weekly → `ceil(1000 × 52 / 12)` = 4334)
-- [ ] Default "General savings" goal receives savings when no other goals
+- [x] Weekly bill equivalent rounds up (e.g. $10.00 weekly → `ceil(1000 × 52 / 12)` = 4334)
+- [x] Default "General savings" goal receives savings when no other goals

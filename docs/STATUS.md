@@ -2,8 +2,8 @@
 
 _Updated by Builder Claude at the end of every session._
 
-**Current milestone:** M0 — Setup ✅ done (2026-12-03). Next: M1 — Money engine
-**Last updated:** 2026-12-03 by Builder (session 1)
+**Current milestone:** M1 — Money engine (in progress, branch `m1-engine`)
+**Last updated:** 2026-12-03 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
 ## Done
@@ -37,8 +37,14 @@ _Updated by Builder Claude at the end of every session._
 ## Planner update 2 (applied 2026-12-03, approved by Aryan)
 - Weekly/biweekly bills: `anchor_date`. Yearly bills: per-bill set-aside (`set_aside_cents`, `to_bill_set_aside` movement), kept out of the pool and `requiredPoolStart`. Docs 02, 03, 06 updated
 
+## M1 progress (branch `m1-engine`, not pushed yet)
+- Done, test-first (65 tests green): `lib/money.ts` (integer cents, BigInt multiply-divide), dates, Step 1 paydays (incl. bonus paychecks and overrides), Steps 2–3 (F, R, yearly set-asides), Step 4 (pool simulation, timing-gap top-ups, dry warnings, `requiredPoolStart` = 98825), Step 5 waterfall, Step 7 bonus wave, routing to debts by rank and goals, `planMonth()` in `src/lib/engine/index.ts`
+- Worked example passes to the cent; property test (300 random months): channels always add up to P
+- Small details the spec left open are listed in docs/03 "Implementation notes" for Planner to confirm
+
 ## Next
-1. M1: the money engine, test-first: `lib/money.ts`, then Steps 1–7 from docs/03, including the new checklist tests (`requiredPoolStart` = 98825; setup month starting Jan 20 2027; yearly set-aside $400 × 3 then $100; weekly bills from `anchorDate`)
+1. M1 rest: setup month (`planFromDate`, Jan 20 2027 test), Step 6 rollover (debt paid mid-month), allocation overrides with notes, debt projections + `impactOf`, never-ending debt flag
+2. Push `m1-engine` and open a PR once M1 is complete
 
 ## Blockers
 - None
