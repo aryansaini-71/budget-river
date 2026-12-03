@@ -77,7 +77,7 @@ Rows: name · type (credit card / car loan / student loan / personal loan / line
 
 ### 7. Starting balance + safety pond
 - "How much is in your chequing right now?" (context only)
-- "How much of that is already set aside for upcoming bills?" → seeds the bills pool (`poolStartCents`). Pre-fill with `min(chequing, requiredPoolStart(next month))` and explain: "To pay rent on the 1st without stress, you'll want about $988 set aside at the start of each month." The engine's setup month catches up the rest (see `03`, Setup month).
+- "How much of that is already set aside for upcoming bills?" → seeds the bills pool (`poolStartCents`). Pre-fill with `min(chequing, poolTargetCents)` and explain: "Keep about $X set aside for bills." (X = `poolTargetCents`, the highest early-month need over the next 12 months.) Each month's pool build catches up the rest (see `03`, Pool target and pool build).
 - "Do you already have emergency savings?" → seeds the safety pond. Default target $1,000 (editable).
 
 ### 8. First river

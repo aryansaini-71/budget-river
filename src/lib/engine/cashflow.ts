@@ -2,7 +2,7 @@
 // Base paychecks pay into the pool; bills and debt minimums are paid out
 // on their due dates. Yearly bills never touch the pool (own set-asides).
 import { splitEvenly } from "../money";
-import { clampDay, repeatingDatesInMonth, type ISODate } from "./dates";
+import { clampDay, nextMonth, repeatingDatesInMonth, type ISODate, type YearMonth } from "./dates";
 import { paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, splitByIncome } from "./reserve";
 import type { EngineInput, UnpaidBill } from "./types";
@@ -12,9 +12,11 @@ export interface BasePaycheck {
   scheduleId: string;
   amountCents: number; // P
   reserveDueCents: number; // R for this schedule, before any carries
-  reserveCents: number; // catch-up + R (+ carried shortfall), never more than P
+  reserveCents: number; // catch-up + R (+ carried shortfall) + pool build, never more than P
   catchUpCents: number; // part of the reserve: pays bills the pool couldn't (first claim)
   catchUps: { billName: string; cents: number }[];
+  poolBuildPlannedCents: number; // this paycheck's share of the month's pool build
+  poolBuildCents: number; // part of the reserve: builds the pool toward poolTarget (≤ planned)
   essentialsPlannedCents: number; // this paycheck's share of essentials
   yearlyPlannedCents: number; // this paycheck's share of yearly set-asides
   essentialsCents: number; // part of the reserve, handed to the Essentials channel (≤ planned)
@@ -81,6 +83,7 @@ export function poolDebitsInMonth(input: EngineInput): PoolDebit[] {
  * Fund one base paycheck. Claims, in order:
  *  1. catch-up for unpaid bills (Planner update 3),
  *  2. the reserve R plus any shortfall carried from this schedule's last paycheck,
+ *  3. the pool build toward poolTarget (Planner update 5; not carried if short),
  * and what's left is X. Essentials and yearly set-asides come out of the
  * reserve money actually received, so they never push the pool below 0.
  * Mutates `carry` (per-schedule shortfall) and `unpaid` (FIFO queue).
@@ -103,16 +106,18 @@ function fundPaycheck(p: BasePaycheck, carry: Record<string, number>, unpaid: Un
   const shortfallCents = wanted - reservePart;
   carry[p.scheduleId] = shortfallCents;
 
+  const poolBuildCents = Math.min(p.poolBuildPlannedCents, left - reservePart);
   const essentialsCents = Math.min(p.essentialsPlannedCents, reservePart);
   const yearlyCents = Math.min(p.yearlyPlannedCents, reservePart - essentialsCents);
   return {
     ...p,
-    reserveCents: catchUpCents + reservePart,
+    reserveCents: catchUpCents + reservePart + poolBuildCents,
     catchUpCents,
     catchUps,
+    poolBuildCents,
     essentialsCents,
     yearlyCents,
-    remainderCents: left - reservePart,
+    remainderCents: left - reservePart - poolBuildCents,
     shortfallCents,
   };
 }
@@ -124,9 +129,11 @@ const poolCredit = (p: BasePaycheck) => p.reserveCents - p.catchUpCents - p.esse
  * The month's base paychecks with their reserve (Step 3), including the
  * Step 5 shortfall rule: if P < reserve, the paycheck gives all of P and
  * the rest is added to the same schedule's next base paycheck.
+ * `poolBuildCents` (Planner update 5) is spread evenly over all the month's
+ * base paychecks (each part rounded up, the last takes the rest).
  * (No unpaid bills yet: those are added by `simulatePool`.)
  */
-export function planBasePaychecks(input: EngineInput): BasePaycheck[] {
+export function planBasePaychecks(input: EngineInput, poolBuildCents = 0): BasePaycheck[] {
   const need = fixedMonthlyNeed(input);
   const reserves = reservePerPaycheck(need.totalCents, input.paySchedules);
 
@@ -149,8 +156,9 @@ export function planBasePaychecks(input: EngineInput): BasePaycheck[] {
     };
   }
 
+  const build = splitEvenly(poolBuildCents, base.length);
   const carry: Record<string, number> = {};
-  return base.map((p) => {
+  return base.map((p, n) => {
     const part = parts[p.scheduleId];
     const i = part.next++;
     return fundPaycheck(
@@ -162,6 +170,8 @@ export function planBasePaychecks(input: EngineInput): BasePaycheck[] {
         reserveCents: 0,
         catchUpCents: 0,
         catchUps: [],
+        poolBuildPlannedCents: build[n],
+        poolBuildCents: 0,
         essentialsPlannedCents: part.essentials[i] ?? 0,
         yearlyPlannedCents: part.yearly[i] ?? 0,
         essentialsCents: 0,
@@ -256,4 +266,20 @@ export function requiredPoolStart(input: EngineInput): number {
     unpaidIn: input.unpaidCarryIn,
   });
   return Math.max(0, -r.lowest.balanceCents);
+}
+
+/**
+ * Pool target (Planner update 5): the highest `requiredPoolStart` over the
+ * next 12 months (this month … +11), from pay schedules, bills, essentials
+ * and debt minimums only. Yearly bills stay out (own set-asides); unpaid
+ * bills and one-off paycheck overrides are ignored.
+ */
+export function poolTarget(input: EngineInput): number {
+  let month: YearMonth = input.month;
+  let max = 0;
+  for (let k = 0; k < 12; k++) {
+    max = Math.max(max, requiredPoolStart({ ...input, month, paycheckOverrides: [], unpaidCarryIn: [] }));
+    month = nextMonth(month);
+  }
+  return max;
 }

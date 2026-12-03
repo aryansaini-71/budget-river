@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextMonthInput, planMonth, type PaycheckPlan } from "../index";
+import { nextMonthInput, planMonth, poolTarget, type PaycheckPlan } from "../index";
 import type { EngineInput } from "../types";
 import { workedExample } from "./fixtures";
 
@@ -13,18 +13,33 @@ const channels = (p: PaycheckPlan) => [
 ];
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
+/** The worked example's 12-month pool target (May and Aug 2027: rent + car loan before the first payday). */
+const TARGET = 142000;
+/** The docs/03 worked example with the pool already at its target, so no pool build. */
+const atTarget = (o: Partial<EngineInput> = {}) => workedExample({ poolStartCents: TARGET, ...o });
+
 describe("planMonth — worked example (docs/03), to the cent", () => {
   it("F, R, essentials, required pool start", () => {
-    const plan = planMonth(workedExample());
+    const plan = planMonth(atTarget());
     expect(plan.need.totalCents).toBe(212700);
     expect(plan.reserveBySchedule).toEqual({ job: 53175 });
     expect(plan.requiredPoolStartCents).toBe(98825);
-    expect(plan.pool.endCents).toBe(120000);
-    expect(plan.pool.lowest).toEqual({ date: "2027-01-05", balanceCents: 21175 });
+    expect(plan.poolTargetCents).toBe(TARGET);
+    expect(plan.pool.endCents).toBe(TARGET);
+  });
+
+  it("starting at $1,200 (below the $1,420 target): each base paycheck builds $55 into the pool", () => {
+    const plan = planMonth(workedExample());
+    expect(plan.monthWarnings).toEqual([{ kind: "poolBuilding", toGoCents: 22000 }]);
+    for (const p of plan.paychecks.filter((x) => x.kind === "base")) {
+      expect(p).toMatchObject({ poolBuildCents: 5500, reserveCents: 53175 + 5500, remainderCents: 11325 });
+    }
+    expect(plan.pool.endCents).toBe(TARGET);
+    expect(plan.pool.lowest).toEqual({ date: "2027-01-05", balanceCents: 21175 + 5500 });
   });
 
   it("January with the pond at $0: four pond-filling paychecks + a bonus wave", () => {
-    const plan = planMonth(workedExample());
+    const plan = planMonth(atTarget());
     expect(plan.paychecks.map((p) => `${p.date} ${p.kind} ${channels(p).join("/")}`)).toEqual([
       "2027-01-01 base 53175/0/3365/13460/0/0",
       "2027-01-08 base 53175/0/3365/13460/0/0",
@@ -38,7 +53,7 @@ describe("planMonth — worked example (docs/03), to the cent", () => {
   });
 
   it("pond full: 531.75 / 84.12 / 50.48 / 33.65 every base paycheck", () => {
-    const plan = planMonth(workedExample({ pond: { balanceCents: 100000, targetCents: 100000 } }));
+    const plan = planMonth(atTarget({ pond: { balanceCents: 100000, targetCents: 100000 } }));
     for (const p of plan.paychecks.filter((x) => x.kind === "base")) {
       expect(channels(p)).toEqual([53175, 0, 3365, 0, 8412, 5048]);
       expect(p.debtPayments).toEqual([{ debtId: "visa", cents: 8412 }]);
@@ -48,7 +63,7 @@ describe("planMonth — worked example (docs/03), to the cent", () => {
 
   it("pond is full after 7 full paychecks + 5780 on the 8th (February)", () => {
     const feb = planMonth(
-      workedExample({ month: { year: 2027, month: 2 }, pond: { balanceCents: 53840, targetCents: 100000 } }),
+      atTarget({ month: { year: 2027, month: 2 }, pond: { balanceCents: 53840, targetCents: 100000 } }),
     );
     expect(feb.paychecks.map((p) => p.pondCents)).toEqual([13460, 13460, 13460, 5780]);
     expect(channels(feb.paychecks[3])).toEqual([53175, 0, 3365, 5780, 4800, 2880]);
@@ -68,7 +83,7 @@ describe("planMonth — rules and edge cases", () => {
 
   it("no debts: bonus wave goes to savings; base paychecks split 80/20", () => {
     const plan = planMonth(
-      workedExample({ debts: [], pond: { balanceCents: 100000, targetCents: 100000 } }),
+      atTarget({ debts: [], pond: { balanceCents: 100000, targetCents: 100000 } }),
     );
     expect(plan.paychecks[4].savingsCents).toBe(70000);
     expect(plan.paychecks[0].savingsCents).toBe(plan.paychecks[0].amountCents - plan.paychecks[0].reserveCents - plan.paychecks[0].funCents);
@@ -76,7 +91,8 @@ describe("planMonth — rules and edge cases", () => {
 
   it("timing gap: top-up takes fun to 0 with a reason", () => {
     const plan = planMonth(
-      workedExample({ poolStartCents: 90000, pond: { balanceCents: 100000, targetCents: 100000 } }),
+      // A stored target equal to the start: isolates the timing gap from the pool build.
+      workedExample({ poolStartCents: 90000, poolTargetCents: 90000, pond: { balanceCents: 100000, targetCents: 100000 } }),
     );
     const jan1 = plan.paychecks[0];
     expect(channels(jan1)).toEqual([53175, 8825, 0, 0, 8000, 0]);
@@ -91,7 +107,7 @@ describe("planMonth — rules and edge cases", () => {
 
   it("paycheck lower than R: shortfall carried to the next base paycheck, with a warning", () => {
     const plan = planMonth(
-      workedExample({ paycheckOverrides: [{ date: "2027-01-08", scheduleId: "job", amountCents: 50000 }] }),
+      atTarget({ paycheckOverrides: [{ date: "2027-01-08", scheduleId: "job", amountCents: 50000 }] }),
     );
     expect(plan.paychecks[1]).toMatchObject({ reserveCents: 50000, funCents: 0, pondCents: 0 });
     expect(plan.paychecks[1].warnings).toContainEqual({
@@ -106,6 +122,7 @@ describe("planMonth — rules and edge cases", () => {
     const plan = planMonth(
       workedExample({
         poolStartCents: 50000,
+        poolTargetCents: 50000, // no pool build: isolates the unpaid-bill catch-up
         paySchedules: [{ id: "job", amountCents: 150000, frequency: "weekly", anchorDate: "2027-01-02" }],
       }),
     );
@@ -136,8 +153,9 @@ describe("planMonth — rules and edge cases", () => {
     expect(plan.paychecks[0].warnings).toContainEqual({ kind: "essentialsShort", shortCents: 10000 });
   });
 
-  it("month-start warning when the pool starts below requiredPoolStart", () => {
-    expect(planMonth(workedExample()).monthWarnings).toEqual([]);
+  it("month-start warnings: poolShort below requiredPoolStart, softer poolBuilding below the target", () => {
+    expect(planMonth(atTarget()).monthWarnings).toEqual([]);
+    expect(planMonth(workedExample()).monthWarnings).toEqual([{ kind: "poolBuilding", toGoCents: 22000 }]);
     expect(planMonth(workedExample({ poolStartCents: 90000 })).monthWarnings).toEqual([
       { kind: "poolShort", shortCents: 8825 },
     ]);
@@ -145,7 +163,7 @@ describe("planMonth — rules and edge cases", () => {
 
   it("warns when the remainder is small (< $50), without changing the split", () => {
     const plan = planMonth(
-      workedExample({ paySchedules: [{ id: "job", amountCents: 56000, frequency: "weekly", anchorDate: "2027-01-01" }] }),
+      atTarget({ paySchedules: [{ id: "job", amountCents: 56000, frequency: "weekly", anchorDate: "2027-01-01" }] }),
     );
     expect(plan.paychecks[0].remainderCents).toBe(56000 - 53175);
     expect(plan.paychecks[0].warnings).toContainEqual({ kind: "smallRemainder" });
@@ -200,24 +218,53 @@ describe("property: every paycheck's channels add up to its amount exactly", () 
 
 describe("month to month", () => {
   it("next month starts with this month's ending pool, pond and unpaid bills", () => {
-    const janInput = workedExample({ poolStartCents: 90000 });
+    const janInput = atTarget({ poolStartCents: 120000 });
     const jan = planMonth(janInput);
     const febInput = nextMonthInput(janInput, jan);
     expect(febInput.month).toEqual({ year: 2027, month: 2 });
     expect(febInput.poolStartCents).toBe(jan.pool.endCents);
-    expect(febInput.poolStartCents).toBe(98825);
     expect(febInput.pond.balanceCents).toBe(jan.pondEndCents);
     expect(febInput.unpaidCarryIn).toEqual(jan.unpaidCarryOut);
     expect(janInput.month).toEqual({ year: 2027, month: 1 }); // input not changed
-    // Feb 1 2027 is a Monday: rent (110000) is due before the first Friday payday,
-    // so February needs 110000 at the start, and January left 98825.
-    const feb = planMonth(febInput);
+  });
+
+  it("start at exactly $988.25: January is fine, builds toward the target, so February doesn't open short", () => {
+    const janInput = workedExample({ poolStartCents: 98825 });
+    const jan = planMonth(janInput);
+    expect(jan.monthWarnings).toEqual([{ kind: "poolBuilding", toGoCents: TARGET - 98825 }]);
+    expect(jan.paychecks.filter((p) => p.kind === "base").map((p) => p.poolBuildCents)).toEqual([10794, 10794, 10794, 10793]);
+    expect(jan.pool.topUps).toEqual([]);
+    expect(jan.pool.endCents).toBe(TARGET);
+    const feb = planMonth(nextMonthInput(janInput, jan));
     expect(feb.requiredPoolStartCents).toBe(110000);
-    expect(feb.monthWarnings).toEqual([{ kind: "poolShort", shortCents: 11175 }]);
+    expect(feb.monthWarnings).toEqual([]);
+    expect(feb.paychecks.every((p) => p.poolBuildCents === 0)).toBe(true);
   });
 
   it("December rolls over to January of the next year", () => {
     const dec = workedExample({ month: { year: 2027, month: 12 } });
     expect(nextMonthInput(dec, planMonth(dec)).month).toEqual({ year: 2028, month: 1 });
+  });
+});
+
+describe("poolTarget — highest requiredPoolStart over the next 12 months", () => {
+  it("worked example, Jan–Dec 2027: 142000 (May and Aug: rent + car loan before the first Friday)", () => {
+    expect(poolTarget(workedExample())).toBe(142000);
+  });
+
+  it("recomputes when a bill is added", () => {
+    const input = workedExample();
+    input.bills.push({ id: "gym", name: "Gym", amountCents: 5000, frequency: "monthly", dueDay: 2 });
+    expect(poolTarget(input)).toBe(147000);
+  });
+
+  it("a stored poolTargetCents is used as given", () => {
+    expect(planMonth(workedExample({ poolTargetCents: 130000 })).poolTargetCents).toBe(130000);
+  });
+
+  it("yearly bills don't change the target (they use their own set-aside)", () => {
+    const input = workedExample();
+    input.bills.push({ id: "y", name: "Car insurance", amountCents: 120000, frequency: "yearly", dueDay: 15, dueMonth: 3 });
+    expect(poolTarget(input)).toBe(142000);
   });
 });

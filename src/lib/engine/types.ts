@@ -71,4 +71,5 @@ export interface EngineInput {
   bonusRule: "debt" | "savings" | "normal";
   allocationOverrides: AllocationOverride[];
   unpaidCarryIn?: UnpaidBill[]; // last month's `unpaidCarryOut`
+  poolTargetCents?: number; // stored `poolTarget(input)`; computed when not given
 }

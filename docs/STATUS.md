@@ -43,7 +43,8 @@ _Updated by Builder Claude at the end of every session._
 - Small details the spec left open are in docs/03 "Implementation notes"
 - Planner update 3 applied (approved by Aryan): essentials/yearly weighted by schedule income; unpaid bills after a dry channel are caught up from the next base paycheck (or carried to next month via `unpaidCarryOut` → `unpaidCarryIn`); `LOW_REMAINDER_CENTS`
 - Planner update 4 applied (approved by Aryan): "Essentials short" paycheck warning, "pool short" month-start warning, `nextMonthInput()` (pool, pond, unpaid bills carry to next month; tested)
-- Open: [for Planner] question about the pool not building toward next month's early bills (see QUESTIONS.md)
+- Planner update 5 applied (approved by Aryan): `poolTarget()` (max `requiredPoolStart` over 12 months; worked example = 142000), pool build every month (lowers X), `poolBuilding` warning, docs/02 step 7 and docs/03 updated
+- Open: [for Planner] should the docs/03 worked example start at $1,420 (its pool target) instead of $1,200? (see QUESTIONS.md)
 
 ## Next
 1. M1 rest: setup month (`planFromDate`, Jan 20 2027 test), Step 6 rollover (debt paid mid-month), allocation overrides with notes, debt projections + `impactOf`, never-ending debt flag

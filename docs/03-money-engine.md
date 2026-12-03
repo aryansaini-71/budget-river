@@ -66,23 +66,31 @@ Simulate the month day by day. Order within a day: paycheck credits first, then 
 - **Yearly bills never touch the pool** (paid from their own set-aside), so they are not in the cash-flow simulation or in `requiredPoolStart`.
 - If `pool` would go below 0 on any day → **timing gap** of `g` cents. Fix it by moving `g` into the reserve of the latest base paycheck before that date, taken from that paycheck's remainder in this order: **fun → savings → extra debt → pond**. If that's not enough, show a **dry channel** warning: "You're short $X for <bill> on <date>."
 - **A timing gap may take fun to $0 on that paycheck.** Bills come before fun. ("Fun always gets 20%" only protects fun from the *pond and the split*, not from a bill that's actually due.) Show the reason on that paycheck: "Fun paused this week to cover Rent on the 1st."
-- **Gap before the first payday of the month** (no earlier base paycheck in this month to take from): straight **dry channel** warning with the amount. Never reach back into a past month — that money is already spent. In steady state this doesn't happen, because each month's paychecks also refill the pool for next month's early bills (see "Required pool start").
+- **Gap before the first payday of the month** (no earlier base paycheck in this month to take from): straight **dry channel** warning with the amount. Never reach back into a past month — that money is already spent. A month's paychecks put in about what its bills take out, so the pool does **not** refill itself for a month with earlier bills. That's what the pool target is for (see "Pool target and pool build").
 - **Money a top-up adds stays in the pool.** It becomes part of next month's starting pool, so the same gap doesn't come back. Don't hand it back to other channels.
 - Bonus paychecks never fund the pool.
 
 ### Required pool start
 `requiredPoolStart(month)` = the smallest starting pool that keeps the pool ≥ 0 all month. Compute: run Step 4 from `pool = 0` with no top-ups and take `max(0, −lowestBalance)`.
 For the worked example: lowest running balance from 0 is −988.25 on Jan 5 → `requiredPoolStart = 98825` ($988.25). The example's $1,200 start is above it, so no gap.
-Shown in onboarding step 7 and in the "bills pool" channel sheet ("You need $988.25 set aside at the start of the month").
+Used for the month-start `poolShort` warning ("Your bills pool is $X short for this month's early bills"), a real risk this month.
+
+### Pool target and pool build (Planner update 5)
+Months differ: a month whose first bills come before its first payday needs a bigger starting pool.
+- `poolTargetCents = max(requiredPoolStart(m))` for m = this month … +11. Recomputed (and stored) whenever pay schedules, bills or essentials change. Yearly bills stay out (they use their own set-aside). One-off paycheck overrides and unpaid bills are ignored.
+- **Pool build, every month:** if `poolStartCents < poolTargetCents`, `build = poolTarget − poolStart` is spread over that month's base paychecks (`ceil` each, the last takes the rest) and added to each one's reserve. It comes out of the remainder **before** the split, so it lowers X. Order of claims on a base paycheck: unpaid-bill catch-up → R (+ carried shortfall) → pool build → X. If a paycheck can't cover its part of the build, that part is simply not built (it isn't carried); next month's build picks it up.
+- Month-start warnings: `poolShort` when `poolStartCents < requiredPoolStart(month)`; otherwise the softer `poolBuilding` ("Building your bills pool: $X to go") when `poolStartCents < poolTargetCents`.
+- Shown in onboarding step 7 ("Keep about $X set aside for bills") and in the "bills pool" channel sheet.
+- Worked example (Jan–Dec 2027): `poolTarget = 142000` ($1,420.00). May and August need it: rent (1st) and car loan (5th) both come before the first Friday payday.
 
 ## Setup month (first month, user signs up mid-month)
 The engine plans **only the rest of the month** from the sign-up date:
 - Paychecks: only paydays **on or after** today. Base vs bonus is still decided by the full calendar month (if today is the 20th of a 5-Friday month, only the Fridays still to come count, and the 5th Friday is still the bonus).
 - Bills and debt minimums: only those **due on or after** today.
 - Essentials: `essentials × remainingBasePaychecks / baseCount`.
-- **Pool catch-up:** the setup month's reserve must also build next month's starting pool. `catchUp = max(0, requiredPoolStart(nextMonth) − poolStartCents)`, spread over the remaining base paychecks (`ceil`) and added to each one's reserve.
+- **Pool build:** the same rule as every month (see "Pool target and pool build"), spread over the **remaining** base paychecks.
 - **No catch-up for yearly bills.** Their set-aside formula already spreads any gap over the months left before the due date.
-- If the remaining paychecks can't cover remaining bills + catch-up: fun pauses first (same order as a timing gap), then dry-channel warnings. The month is marked **"Setup month"** in the UI and doesn't count as a level.
+- If the remaining paychecks can't cover remaining bills + pool build: fun pauses first (same order as a timing gap), then dry-channel warnings. The month is marked **"Setup month"** in the UI and doesn't count as a level.
 - No remaining base paychecks this month (signed up after the last payday): show a "Your plan starts on <next month 1st>" screen with next month's plan as a preview.
 - From the 1st of next month the normal engine runs.
 
@@ -167,6 +175,7 @@ Weekly pay **$700.00** on Fridays. Month: **January 2027** (Fridays: 1, 8, 15, 2
 - Essentials per paycheck = `40000 / 4 = 10000`
 - Pool starts at `120000` ($1,200). Cash flow: Jan 1 → 531.75 · Jan 5 → 211.75 (lowest) · Jan 8 → 643.50 · Jan 10 → 626.50 · Jan 15 → 998.25 · Jan 20 → 858.25 · Jan 22 → 1,290.00 · Jan 25 → 1,200.00. Never negative → no timing gap. Ends at $1,200 — ready for Feb 1 rent.
 - Remainder `X = 70000 − 53175 = 16825` ($168.25)
+- **Pool target:** `poolTarget = 142000` ($1,420). The numbers below assume the pool is already at its target (start $1,420), as the unit tests do. Starting at the example's $1,200 instead, January builds `22000`: `5500` per base paycheck, so January's `X = 11325`, and the pool ends at $1,420. Starting at exactly $988.25, January builds `10794 × 3 + 10793` and February 2027 (needs $1,100) doesn't open short.
 
 **While the pond fills** (pond starts at $0, target $1,000):
 `fun = 3365` · `Y = 13460` → all to pond. Pond full after 7 full paychecks (94220) + 5780 on the 8th.
@@ -190,6 +199,8 @@ Jan 29 (5th Friday) = bonus wave → $700.00 to #1 debt.
 - [x] Unpaid bill (pool too small for rent) → pool 0, unpaid carried, next paycheck's reserve = R + unpaid
 - [x] Short pay → essentials short warning; catch-up taking the whole paycheck → essentials short warning
 - [x] Next month's `poolStartCents` = this month's ending pool; `poolShort` warning when below `requiredPoolStart`
+- [x] `poolTarget` for the worked example (Jan–Dec 2027) = 142000; recomputes when a bill is added; yearly bills don't change it
+- [x] Start at $988.25 → January builds toward the target, so February 2027 doesn't open short
 - [ ] Debt paid mid-month → overflow to #2, rollover next month
 - [x] No debts → 80/20 savings/fun
 - [ ] Allocation override with note survives a recalculation

@@ -6,6 +6,7 @@
 import {
   planBasePaychecks,
   poolDebitsInMonth,
+  poolTarget,
   requiredPoolStart,
   simulatePool,
   type PoolResult,
@@ -17,6 +18,7 @@ import type { EngineInput, UnpaidBill } from "./types";
 import { routeExtraDebt, routeSavings, splitRemainder, takeTopUp, type Split } from "./waterfall";
 
 export type { EngineInput, UnpaidBill } from "./types";
+export { poolTarget } from "./cashflow";
 
 /** Below this remainder per base paycheck, the split still runs but the user is warned. */
 export const LOW_REMAINDER_CENTS = 5000;
@@ -28,8 +30,9 @@ export type PaycheckWarning =
   | { kind: "catchingUp"; billName: string; cents: number } // "Catching up $X for <bill>"
   | { kind: "essentialsShort"; shortCents: number }; // "Essentials short $X this week"
 
-/** "Your bills pool is $X short for this month's early bills." */
-export type MonthWarning = { kind: "poolShort"; shortCents: number };
+export type MonthWarning =
+  | { kind: "poolShort"; shortCents: number } // "Your bills pool is $X short for this month's early bills."
+  | { kind: "poolBuilding"; toGoCents: number }; // "Building your bills pool: $X to go"
 
 export interface PaycheckPlan {
   date: ISODate;
@@ -45,6 +48,7 @@ export interface PaycheckPlan {
   savingsCents: number;
   // Details:
   catchUpCents: number; // part of reserve: pays bills the pool couldn't
+  poolBuildCents: number; // part of reserve: builds the pool toward poolTarget
   essentialsCents: number; // part of reserve
   yearlyCents: number; // part of reserve
   remainderCents: number; // X before any top-up
@@ -58,6 +62,7 @@ export interface MonthPlan {
   need: FixedNeed; // F and its parts
   reserveBySchedule: Record<string, number>; // R per base paycheck
   requiredPoolStartCents: number;
+  poolTargetCents: number;
   monthWarnings: MonthWarning[];
   pool: PoolResult;
   paychecks: PaycheckPlan[];
@@ -68,7 +73,9 @@ export interface MonthPlan {
 export function planMonth(input: EngineInput): MonthPlan {
   const need = fixedMonthlyNeed(input);
   const reserveBySchedule = reservePerPaycheck(need.totalCents, input.paySchedules);
-  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input), poolDebitsInMonth(input), {
+  const poolTargetCents = input.poolTargetCents ?? poolTarget(input);
+  const poolBuild = Math.max(0, poolTargetCents - input.poolStartCents);
+  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input, poolBuild), poolDebitsInMonth(input), {
     unpaidIn: input.unpaidCarryIn,
   });
   const base = pool.paychecks; // funded, with catch-ups
@@ -89,6 +96,7 @@ export function planMonth(input: EngineInput): MonthPlan {
     const warnings: PaycheckWarning[] = [];
     let reserveCents = 0;
     let catchUpCents = 0;
+    let poolBuildCents = 0;
     let essentialsCents = 0;
     let yearlyCents = 0;
     let topUpCents = 0;
@@ -99,6 +107,7 @@ export function planMonth(input: EngineInput): MonthPlan {
       const b = base.find((x) => x.date === p.date && x.scheduleId === p.scheduleId)!;
       reserveCents = b.reserveCents;
       catchUpCents = b.catchUpCents;
+      poolBuildCents = b.poolBuildCents;
       for (const c of b.catchUps) warnings.push({ kind: "catchingUp", billName: c.billName, cents: c.cents });
       if (b.essentialsCents < b.essentialsPlannedCents) {
         warnings.push({ kind: "essentialsShort", shortCents: b.essentialsPlannedCents - b.essentialsCents });
@@ -159,6 +168,7 @@ export function planMonth(input: EngineInput): MonthPlan {
       extraDebtCents,
       savingsCents,
       catchUpCents,
+      poolBuildCents,
       essentialsCents,
       yearlyCents,
       remainderCents,
@@ -169,16 +179,19 @@ export function planMonth(input: EngineInput): MonthPlan {
   });
 
   const requiredPoolStartCents = requiredPoolStart(input);
-  const monthWarnings: MonthWarning[] =
-    input.poolStartCents < requiredPoolStartCents
-      ? [{ kind: "poolShort", shortCents: requiredPoolStartCents - input.poolStartCents }]
-      : [];
+  const monthWarnings: MonthWarning[] = [];
+  if (input.poolStartCents < requiredPoolStartCents) {
+    monthWarnings.push({ kind: "poolShort", shortCents: requiredPoolStartCents - input.poolStartCents });
+  } else if (input.poolStartCents < poolTargetCents) {
+    monthWarnings.push({ kind: "poolBuilding", toGoCents: poolTargetCents - input.poolStartCents });
+  }
 
   return {
     month: input.month,
     need,
     reserveBySchedule,
     requiredPoolStartCents,
+    poolTargetCents,
     monthWarnings,
     pool,
     paychecks,
@@ -189,7 +202,7 @@ export function planMonth(input: EngineInput): MonthPlan {
 
 /**
  * Next month's input from this month's plan: the pool starts where this month
- * ended, the pond keeps its balance, and unpaid bills carry in. A Step 5
+ * ended (the stored pool target is kept), the pond keeps its balance, and unpaid bills carry in. A Step 5
  * reserve shortfall does NOT carry over (Planner update 4): the lower pool
  * balance already carries its effect.
  * Debt balances and goal savings are updated by Step 6 (not built yet).
