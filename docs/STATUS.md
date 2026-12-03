@@ -42,6 +42,8 @@ _Updated by Builder Claude at the end of every session._
 - Worked example passes to the cent; property test (300 random months): channels always add up to P
 - Small details the spec left open are in docs/03 "Implementation notes"
 - Planner update 3 applied (approved by Aryan): essentials/yearly weighted by schedule income; unpaid bills after a dry channel are caught up from the next base paycheck (or carried to next month via `unpaidCarryOut` → `unpaidCarryIn`); `LOW_REMAINDER_CENTS`
+- Planner update 4 applied (approved by Aryan): "Essentials short" paycheck warning, "pool short" month-start warning, `nextMonthInput()` (pool, pond, unpaid bills carry to next month; tested)
+- Open: [for Planner] question about the pool not building toward next month's early bills (see QUESTIONS.md)
 
 ## Next
 1. M1 rest: setup month (`planFromDate`, Jan 20 2027 test), Step 6 rollover (debt paid mid-month), allocation overrides with notes, debt projections + `impactOf`, never-ending debt flag

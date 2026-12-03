@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planMonth, type PaycheckPlan } from "../index";
+import { nextMonthInput, planMonth, type PaycheckPlan } from "../index";
 import type { EngineInput } from "../types";
 import { workedExample } from "./fixtures";
 
@@ -116,6 +116,33 @@ describe("planMonth — rules and edge cases", () => {
     expect(plan.unpaidCarryOut).toEqual([]);
   });
 
+  it("essentials short because pay was short → 'Essentials short $X' warning", () => {
+    const plan = planMonth(
+      workedExample({ paycheckOverrides: [{ date: "2027-01-08", scheduleId: "job", amountCents: 5000 }] }),
+    );
+    expect(plan.paychecks[1]).toMatchObject({ reserveCents: 5000, essentialsCents: 5000 });
+    expect(plan.paychecks[1].warnings).toContainEqual({ kind: "essentialsShort", shortCents: 5000 });
+    expect(plan.paychecks[0].warnings.some((w) => w.kind === "essentialsShort")).toBe(false);
+  });
+
+  it("essentials short because a catch-up took the whole paycheck", () => {
+    const plan = planMonth(
+      workedExample({
+        poolStartCents: 0,
+        paySchedules: [{ id: "job", amountCents: 70000, frequency: "weekly", anchorDate: "2027-01-02" }],
+      }),
+    );
+    expect(plan.paychecks[0].essentialsCents).toBe(0);
+    expect(plan.paychecks[0].warnings).toContainEqual({ kind: "essentialsShort", shortCents: 10000 });
+  });
+
+  it("month-start warning when the pool starts below requiredPoolStart", () => {
+    expect(planMonth(workedExample()).monthWarnings).toEqual([]);
+    expect(planMonth(workedExample({ poolStartCents: 90000 })).monthWarnings).toEqual([
+      { kind: "poolShort", shortCents: 8825 },
+    ]);
+  });
+
   it("warns when the remainder is small (< $50), without changing the split", () => {
     const plan = planMonth(
       workedExample({ paySchedules: [{ id: "job", amountCents: 56000, frequency: "weekly", anchorDate: "2027-01-01" }] }),
@@ -168,5 +195,29 @@ describe("property: every paycheck's channels add up to its amount exactly", () 
         for (const c of channels(p)) expect(c).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+});
+
+describe("month to month", () => {
+  it("next month starts with this month's ending pool, pond and unpaid bills", () => {
+    const janInput = workedExample({ poolStartCents: 90000 });
+    const jan = planMonth(janInput);
+    const febInput = nextMonthInput(janInput, jan);
+    expect(febInput.month).toEqual({ year: 2027, month: 2 });
+    expect(febInput.poolStartCents).toBe(jan.pool.endCents);
+    expect(febInput.poolStartCents).toBe(98825);
+    expect(febInput.pond.balanceCents).toBe(jan.pondEndCents);
+    expect(febInput.unpaidCarryIn).toEqual(jan.unpaidCarryOut);
+    expect(janInput.month).toEqual({ year: 2027, month: 1 }); // input not changed
+    // Feb 1 2027 is a Monday: rent (110000) is due before the first Friday payday,
+    // so February needs 110000 at the start, and January left 98825.
+    const feb = planMonth(febInput);
+    expect(feb.requiredPoolStartCents).toBe(110000);
+    expect(feb.monthWarnings).toEqual([{ kind: "poolShort", shortCents: 11175 }]);
+  });
+
+  it("December rolls over to January of the next year", () => {
+    const dec = workedExample({ month: { year: 2027, month: 12 } });
+    expect(nextMonthInput(dec, planMonth(dec)).month).toEqual({ year: 2028, month: 1 });
   });
 });

@@ -15,8 +15,10 @@ export interface BasePaycheck {
   reserveCents: number; // catch-up + R (+ carried shortfall), never more than P
   catchUpCents: number; // part of the reserve: pays bills the pool couldn't (first claim)
   catchUps: { billName: string; cents: number }[];
-  essentialsCents: number; // part of the reserve, handed to the Essentials channel
-  yearlyCents: number; // part of the reserve, moved to yearly bills' set-asides
+  essentialsPlannedCents: number; // this paycheck's share of essentials
+  yearlyPlannedCents: number; // this paycheck's share of yearly set-asides
+  essentialsCents: number; // part of the reserve, handed to the Essentials channel (≤ planned)
+  yearlyCents: number; // part of the reserve, moved to yearly bills' set-asides (≤ planned)
   remainderCents: number; // X = P − reserve, split in Step 5
   shortfallCents: number; // reserve this paycheck couldn't cover (carried to the next one)
 }
@@ -101,8 +103,8 @@ function fundPaycheck(p: BasePaycheck, carry: Record<string, number>, unpaid: Un
   const shortfallCents = wanted - reservePart;
   carry[p.scheduleId] = shortfallCents;
 
-  const essentialsCents = Math.min(p.essentialsCents, reservePart);
-  const yearlyCents = Math.min(p.yearlyCents, reservePart - essentialsCents);
+  const essentialsCents = Math.min(p.essentialsPlannedCents, reservePart);
+  const yearlyCents = Math.min(p.yearlyPlannedCents, reservePart - essentialsCents);
   return {
     ...p,
     reserveCents: catchUpCents + reservePart,
@@ -160,8 +162,10 @@ export function planBasePaychecks(input: EngineInput): BasePaycheck[] {
         reserveCents: 0,
         catchUpCents: 0,
         catchUps: [],
-        essentialsCents: part.essentials[i] ?? 0,
-        yearlyCents: part.yearly[i] ?? 0,
+        essentialsPlannedCents: part.essentials[i] ?? 0,
+        yearlyPlannedCents: part.yearly[i] ?? 0,
+        essentialsCents: 0,
+        yearlyCents: 0,
         remainderCents: 0,
         shortfallCents: 0,
       },
