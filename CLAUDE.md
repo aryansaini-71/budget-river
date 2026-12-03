@@ -48,9 +48,15 @@ pnpm dev          # local dev
 pnpm test         # vitest unit tests (engine lives here)
 pnpm test:e2e     # playwright
 pnpm lint && pnpm typecheck
-supabase start    # local db
-supabase db reset # re-run migrations + seed
+pnpm supabase db push      # apply new migrations to the linked hosted dev project
+pnpm supabase gen types typescript --linked > src/lib/db/types.ts
 ```
+
+**No Docker, no local Supabase** (decided 2026-12-03). Development uses a **hosted free-tier Supabase dev project**.
+- Never run `supabase start` / `supabase db reset` (local) or anything that needs Docker.
+- Migrations still live in `supabase/migrations/` and go up with `supabase db push`. `supabase db reset --linked` wipes the hosted dev DB: ask Aryan first.
+- The dev project holds test data only. Production (later) is a separate project.
+- RLS tests run as integration tests (Vitest) against the dev project, with two throwaway test users.
 
 ## Workflow
 - Before coding a feature: read its doc, then write/update a short plan.

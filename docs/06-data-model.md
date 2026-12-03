@@ -134,4 +134,4 @@ Metadata only — **no file, no raw text**.
 "Delete account" in Me → server action using the service role deletes `auth.users` row; `on delete cascade` removes everything. No soft delete for user data.
 
 ## RLS test (required for every table)
-In `supabase/tests/` (pgTAP) or an integration test: create user A and B, insert a row as A, assert B can't select/update/delete it.
+As a Vitest integration test against the hosted dev project (no Docker, so no local pgTAP — see DECISIONS 2026-12-03): create throwaway users A and B, insert a row as A, assert B can't select/update/delete it.
