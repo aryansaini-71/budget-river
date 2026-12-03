@@ -13,18 +13,19 @@ import {
 import type { ISODate, YearMonth } from "./dates";
 import { paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, type FixedNeed } from "./reserve";
-import type { EngineInput } from "./types";
+import type { EngineInput, UnpaidBill } from "./types";
 import { routeExtraDebt, routeSavings, splitRemainder, takeTopUp, type Split } from "./waterfall";
 
-export type { EngineInput } from "./types";
+export type { EngineInput, UnpaidBill } from "./types";
 
-/** Below this remainder per paycheck, the split still runs but the user is warned. */
-export const SMALL_REMAINDER_CENTS = 5000;
+/** Below this remainder per base paycheck, the split still runs but the user is warned. */
+export const LOW_REMAINDER_CENTS = 5000;
 
 export type PaycheckWarning =
   | { kind: "funPaused"; billName: string; billDate: ISODate; topUpCents: number }
   | { kind: "paycheckShortfall"; shortCents: number; carriedTo: ISODate | null }
-  | { kind: "smallRemainder" };
+  | { kind: "smallRemainder" }
+  | { kind: "catchingUp"; billName: string; cents: number }; // "Catching up $X for <bill>"
 
 export interface PaycheckPlan {
   date: ISODate;
@@ -32,13 +33,14 @@ export interface PaycheckPlan {
   kind: "base" | "bonus";
   amountCents: number; // P
   // Channels — these always add up to amountCents exactly:
-  reserveCents: number; // bills reserve (includes essentials + yearly set-asides)
+  reserveCents: number; // bills reserve (includes catch-up, essentials + yearly set-asides)
   topUpCents: number; // extra to the pool for a timing gap
   funCents: number;
   pondCents: number;
   extraDebtCents: number;
   savingsCents: number;
   // Details:
+  catchUpCents: number; // part of reserve: pays bills the pool couldn't
   essentialsCents: number; // part of reserve
   yearlyCents: number; // part of reserve
   remainderCents: number; // X before any top-up
@@ -55,13 +57,16 @@ export interface MonthPlan {
   pool: PoolResult;
   paychecks: PaycheckPlan[];
   pondEndCents: number;
+  unpaidCarryOut: UnpaidBill[]; // pass as next month's `unpaidCarryIn`
 }
 
 export function planMonth(input: EngineInput): MonthPlan {
   const need = fixedMonthlyNeed(input);
   const reserveBySchedule = reservePerPaycheck(need.totalCents, input.paySchedules);
-  const base = planBasePaychecks(input);
-  const pool = simulatePool(input.poolStartCents, base, poolDebitsInMonth(input));
+  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input), poolDebitsInMonth(input), {
+    unpaidIn: input.unpaidCarryIn,
+  });
+  const base = pool.paychecks; // funded, with catch-ups
 
   // Running state through the month.
   let pondBalance = input.pond.balanceCents;
@@ -78,6 +83,7 @@ export function planMonth(input: EngineInput): MonthPlan {
   const paychecks: PaycheckPlan[] = all.map((p) => {
     const warnings: PaycheckWarning[] = [];
     let reserveCents = 0;
+    let catchUpCents = 0;
     let essentialsCents = 0;
     let yearlyCents = 0;
     let topUpCents = 0;
@@ -87,6 +93,8 @@ export function planMonth(input: EngineInput): MonthPlan {
     if (p.kind === "base") {
       const b = base.find((x) => x.date === p.date && x.scheduleId === p.scheduleId)!;
       reserveCents = b.reserveCents;
+      catchUpCents = b.catchUpCents;
+      for (const c of b.catchUps) warnings.push({ kind: "catchingUp", billName: c.billName, cents: c.cents });
       essentialsCents = b.essentialsCents;
       yearlyCents = b.yearlyCents;
       remainderCents = b.remainderCents;
@@ -94,7 +102,7 @@ export function planMonth(input: EngineInput): MonthPlan {
         const next = base.find((x) => x.scheduleId === p.scheduleId && x.date > p.date);
         warnings.push({ kind: "paycheckShortfall", shortCents: b.shortfallCents, carriedTo: next?.date ?? null });
       }
-      if (remainderCents < SMALL_REMAINDER_CENTS) warnings.push({ kind: "smallRemainder" });
+      if (remainderCents < LOW_REMAINDER_CENTS) warnings.push({ kind: "smallRemainder" });
 
       split = splitRemainder(remainderCents, { pondRoomCents: input.pond.targetCents - pondBalance, hasDebt: hasDebt() });
       for (const t of pool.topUps.filter((t) => t.paycheckDate === p.date && t.scheduleId === p.scheduleId)) {
@@ -142,6 +150,7 @@ export function planMonth(input: EngineInput): MonthPlan {
       pondCents: split.pondCents,
       extraDebtCents,
       savingsCents,
+      catchUpCents,
       essentialsCents,
       yearlyCents,
       remainderCents,
@@ -159,5 +168,6 @@ export function planMonth(input: EngineInput): MonthPlan {
     pool,
     paychecks,
     pondEndCents: pondBalance,
+    unpaidCarryOut: pool.unpaidCarryOut,
   };
 }

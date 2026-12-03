@@ -78,3 +78,22 @@ export function reservePerPaycheck(
   });
   return out;
 }
+
+/**
+ * Split an amount across schedules by their share of base monthly income
+ * (the same weights as R). Each share rounds UP; the last schedule takes
+ * what's left, so the parts add up to the total exactly.
+ */
+export function splitByIncome(totalCents: number, schedules: PaySchedule[]): Record<string, number> {
+  const baseIncome = schedules.map((s) => s.amountCents * BASE_COUNT[s.frequency]);
+  const totalIncome = baseIncome.reduce((a, b) => a + b, 0);
+  const out: Record<string, number> = {};
+  if (totalIncome === 0) return out;
+  let left = totalCents;
+  schedules.forEach((s, i) => {
+    const share = i === schedules.length - 1 ? left : Math.min(left, mulDivCeil(totalCents, baseIncome[i], totalIncome));
+    out[s.id] = share;
+    left -= share;
+  });
+  return out;
+}

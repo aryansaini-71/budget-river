@@ -40,7 +40,8 @@ _Updated by Builder Claude at the end of every session._
 ## M1 progress (branch `m1-engine`, not pushed yet)
 - Done, test-first (65 tests green): `lib/money.ts` (integer cents, BigInt multiply-divide), dates, Step 1 paydays (incl. bonus paychecks and overrides), Steps 2–3 (F, R, yearly set-asides), Step 4 (pool simulation, timing-gap top-ups, dry warnings, `requiredPoolStart` = 98825), Step 5 waterfall, Step 7 bonus wave, routing to debts by rank and goals, `planMonth()` in `src/lib/engine/index.ts`
 - Worked example passes to the cent; property test (300 random months): channels always add up to P
-- Small details the spec left open are listed in docs/03 "Implementation notes" for Planner to confirm
+- Small details the spec left open are in docs/03 "Implementation notes"
+- Planner update 3 applied (approved by Aryan): essentials/yearly weighted by schedule income; unpaid bills after a dry channel are caught up from the next base paycheck (or carried to next month via `unpaidCarryOut` → `unpaidCarryIn`); `LOW_REMAINDER_CENTS`
 
 ## Next
 1. M1 rest: setup month (`planFromDate`, Jan 20 2027 test), Step 6 rollover (debt paid mid-month), allocation overrides with notes, debt projections + `impactOf`, never-ending debt flag

@@ -102,6 +102,20 @@ describe("planMonth — rules and edge cases", () => {
     expect(plan.paychecks[2].reserveCents).toBe(53175 + 3175);
   });
 
+  it("unpaid bill: the next paycheck shows 'Catching up $X for <bill>'", () => {
+    const plan = planMonth(
+      workedExample({
+        poolStartCents: 50000,
+        paySchedules: [{ id: "job", amountCents: 150000, frequency: "weekly", anchorDate: "2027-01-02" }],
+      }),
+    );
+    const first = plan.paychecks[0];
+    expect(first.warnings).toContainEqual({ kind: "catchingUp", billName: "Rent", cents: 60000 });
+    expect(first.catchUpCents).toBe(60000);
+    expect(first.reserveCents).toBe(113175);
+    expect(plan.unpaidCarryOut).toEqual([]);
+  });
+
   it("warns when the remainder is small (< $50), without changing the split", () => {
     const plan = planMonth(
       workedExample({ paySchedules: [{ id: "job", amountCents: 56000, frequency: "weekly", anchorDate: "2027-01-01" }] }),

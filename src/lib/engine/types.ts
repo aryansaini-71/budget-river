@@ -51,6 +51,13 @@ export interface AllocationOverride {
   note?: string;
 }
 
+/** A bill the pool couldn't pay; caught up from the next base paycheck(s). */
+export interface UnpaidBill {
+  billName: string;
+  cents: number;
+  date: ISODate; // when it was due
+}
+
 export interface EngineInput {
   month: YearMonth;
   paySchedules: PaySchedule[];
@@ -63,4 +70,5 @@ export interface EngineInput {
   poolStartCents: number;
   bonusRule: "debt" | "savings" | "normal";
   allocationOverrides: AllocationOverride[];
+  unpaidCarryIn?: UnpaidBill[]; // last month's `unpaidCarryOut`
 }

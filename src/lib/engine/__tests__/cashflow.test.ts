@@ -125,3 +125,74 @@ describe("Step 4 — cash flow", () => {
     expect(r.dryWarnings[0]).toEqual({ date: "2027-01-05", billName: "Car loan", shortCents: 12000 });
   });
 });
+
+describe("Step 4 — unpaid bills are caught up (Planner update 3)", () => {
+  it("pool too small for rent → pool 0, unpaid carried, next paycheck's reserve = R + unpaid", () => {
+    const input = workedExample({
+      poolStartCents: 50000,
+      paySchedules: [{ id: "job", amountCents: 150000, frequency: "weekly", anchorDate: "2027-01-02" }],
+    });
+    const r = simulatePool(50000, planBasePaychecks(input), poolDebitsInMonth(input));
+    expect(r.dryWarnings[0]).toEqual({ date: "2027-01-01", billName: "Rent", shortCents: 60000 });
+    expect(r.timeline[0]).toEqual({ date: "2027-01-01", balanceCents: 0 });
+    expect(r.paychecks[0]).toMatchObject({
+      date: "2027-01-02",
+      reserveCents: 53175 + 60000,
+      catchUpCents: 60000,
+      catchUps: [{ billName: "Rent", cents: 60000 }],
+      remainderCents: 150000 - 113175,
+    });
+    // The catch-up pays the late bill; only the normal reserve (minus essentials) reaches the pool.
+    expect(r.timeline[1]).toEqual({ date: "2027-01-02", balanceCents: 53175 - 10000 });
+    expect(r.paychecks[1].catchUpCents).toBe(0);
+    expect(r.unpaidCarryOut).toEqual([]);
+  });
+
+  it("a catch-up bigger than the paycheck takes all of it; the rest waits for the next paycheck", () => {
+    const input = workedExample({
+      poolStartCents: 0,
+      paySchedules: [{ id: "job", amountCents: 70000, frequency: "weekly", anchorDate: "2027-01-02" }],
+    });
+    const r = simulatePool(0, planBasePaychecks(input), poolDebitsInMonth(input));
+    // Rent 110000 unpaid on Jan 1. Jan 2 pays 70000 of it, Jan 9 the other 40000.
+    expect(r.paychecks[0]).toMatchObject({ catchUpCents: 70000, reserveCents: 70000, remainderCents: 0 });
+    expect(r.paychecks[1].catchUps[0]).toEqual({ billName: "Rent", cents: 40000 });
+  });
+
+  it("no later base paycheck this month → carried out to next month", () => {
+    const input = workedExample();
+    const debits = [...poolDebitsInMonth(input), { date: "2027-01-30", name: "Big", amountCents: 200000 }];
+    const r = simulatePool(120000, planBasePaychecks(input), debits);
+    // Jan 30: 120000 − 200000 → top-up 16825 from Jan 22, the rest unpaid.
+    expect(r.unpaidCarryOut).toEqual([{ billName: "Big", cents: 63175, date: "2027-01-30" }]);
+    expect(r.endCents).toBe(0);
+  });
+
+  it("unpaid carried in from last month is the first base paycheck's first claim", () => {
+    const input = workedExample({ unpaidCarryIn: [{ billName: "Phone", cents: 5000, date: "2026-12-15" }] });
+    const r = simulatePool(input.poolStartCents, planBasePaychecks(input), poolDebitsInMonth(input), {
+      unpaidIn: input.unpaidCarryIn,
+    });
+    expect(r.paychecks[0]).toMatchObject({ reserveCents: 58175, catchUpCents: 5000, remainderCents: 11825 });
+  });
+});
+
+describe("essentials and yearly set-asides with two pay schedules", () => {
+  it("weighted by each schedule's share of base income, then split evenly", () => {
+    const input = workedExample({
+      paySchedules: [
+        { id: "a", amountCents: 100000, frequency: "weekly", anchorDate: "2027-01-01" },
+        { id: "b", amountCents: 200000, frequency: "monthly", anchorDate: "2027-01-15" },
+      ],
+    });
+    // Essentials 40000; a has 400000 of 600000 base income → ceil(26666.67) = 26667, b gets 13333.
+    const pcs = planBasePaychecks(input);
+    expect(pcs.map((p) => `${p.date} ${p.scheduleId} ${p.essentialsCents}`)).toEqual([
+      "2027-01-01 a 6667",
+      "2027-01-08 a 6667",
+      "2027-01-15 a 6667",
+      "2027-01-15 b 13333",
+      "2027-01-22 a 6666",
+    ]);
+  });
+});

@@ -137,13 +137,13 @@ Monthly simulation per debt: `interest = ceil(balance × aprBps / 10000 / 12)`, 
 - Cap the simulation at 600 months; if a debt never ends (minimum ≤ interest), flag it "This debt is growing".
 
 ## Implementation notes (Builder, M1)
-Details the spec leaves open, as built in `src/lib/engine/`. Planner: change any of these by spec update.
-- **Essentials and yearly set-asides per paycheck:** split evenly over the month's base paychecks (all schedules together), each part rounded up, the last base paycheck takes what's left. Both are part of R and never enter the pool.
-- **Dry channel:** when a bill can't be covered even after a top-up, the warning shows the missing amount and the pool is treated as 0 (not negative) for the rest of the month.
+Details the spec left open, as built in `src/lib/engine/`. Items marked ✅ were confirmed or decided by Planner update 3 (approved by Aryan).
+- ✅ **Essentials and yearly set-asides per paycheck:** each pay schedule's share is weighted by its share of base income (same as R; each share rounded up, the last schedule takes the rest), then split evenly over that schedule's base paychecks (each part rounded up, the last paycheck takes what's left). Both are part of R and never enter the pool. They come out of the reserve money a paycheck actually receives, so a short paycheck never pushes the pool below 0.
+- ✅ **Dry channel → unpaid bill:** when a bill can't be covered even after a top-up, the warning shows the missing amount, the pool stops at $0, and the unpaid amount is carried as the **first claim** on the next base paycheck's reserve (before R and any shortfall). That paycheck shows "Catching up $X for <bill>" (`catchingUp` warning) and the catch-up pays the late bill directly (it doesn't stay in the pool). If the paycheck is too small, it pays what it can and the rest waits for the next base paycheck. With no later base paycheck this month, it carries out (`unpaidCarryOut`) to next month's first base paycheck (`EngineInput.unpaidCarryIn`).
+- ✅ **Low remainder warning:** a base paycheck with X < `LOW_REMAINDER_CENTS` (5000) gets a `smallRemainder` warning; the split still runs.
 - **Top-up source:** the latest base paycheck on or before the bill's date, from its remainder X only, taken fun → savings → extra debt → pond.
 - **Semimonthly** pay is on the 1st and the 15th. **Monthly** pay uses the anchor's day, clamped to short months.
-- **Extra debt past every balance** (all debts paid this month) flows to savings. **Savings** fill goals with a target in rank order; the default goal (no target) takes the rest.
-- **Small remainder warning:** a base paycheck with X < $50.00 gets a `smallRemainder` warning; the split still runs.
+- ✅ **Extra debt past every balance** (all debts paid this month) flows to savings. **Savings** fill goals with a target in rank order; the default goal (no target) takes the rest.
 - **Same-day paychecks** from different schedules are ordered by schedule id.
 - **Setup month (`planFromDate`):** not built yet; it will be an optional `EngineInput` field.
 
@@ -184,6 +184,7 @@ Jan 29 (5th Friday) = bonus wave → $700.00 to #1 debt.
 - [x] 5-Friday month, 4-Friday month, biweekly with 3 paydays, semimonthly, monthly
 - [x] Paycheck override lower than R → shortfall carried, warning
 - [x] Timing gap (rent due before first payday, pool too small) → top-up from fun first
+- [x] Unpaid bill (pool too small for rent) → pool 0, unpaid carried, next paycheck's reserve = R + unpaid
 - [ ] Debt paid mid-month → overflow to #2, rollover next month
 - [x] No debts → 80/20 savings/fun
 - [ ] Allocation override with note survives a recalculation
