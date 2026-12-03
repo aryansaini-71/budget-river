@@ -16,12 +16,13 @@ import { clampDay, nextMonth, type ISODate, type YearMonth } from "./dates";
 import {
   activeDebts,
   debtRoomCents,
+  minimumDueCents,
   monthlyInterestCents,
   rolloverPayments,
   type RolloverPayment,
 } from "./debts";
 import { paydaysInMonth } from "./paydays";
-import { fixedMonthlyNeed, reservePerPaycheck, type FixedNeed } from "./reserve";
+import { billMonthlyCents, fixedMonthlyNeed, reservePerPaycheck, type FixedNeed } from "./reserve";
 import type { AllocationOverride, EngineInput, UnpaidBill } from "./types";
 import { routeExtraDebt, routeSavings, splitRemainder, takeTopUp, type Split } from "./waterfall";
 
@@ -60,6 +61,7 @@ export interface PaycheckPlan {
   poolBuildCents: number; // part of reserve: builds the pool toward poolTarget
   essentialsCents: number; // part of reserve
   yearlyCents: number; // part of reserve
+  yearlyTo: { billId: string; cents: number }[]; // which yearly bills' set-asides it goes to
   remainderCents: number; // X before any top-up
   debtPayments: { debtId: string; cents: number }[]; // where extraDebt goes
   savingsTo: { goalId: string | null; cents: number }[]; // where savings go
@@ -156,6 +158,10 @@ function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>
       debtRoomCents(d) - rollovers.filter((r) => r.debtId === d.id).reduce((sum, r) => sum + r.cents, 0),
   }));
   const goals = input.savingsGoals.map((g) => ({ ...g }));
+  // Yearly set-asides: each paycheck's yearlyCents fills the yearly bills' monthly amounts in order.
+  const yearlyLeft = input.bills
+    .filter((b) => b.frequency === "yearly")
+    .map((b) => ({ billId: b.id, left: billMonthlyCents(b, input.month) }));
   const hasDebt = () => debtRoom.some((d) => d.roomCents > 0);
 
   const all = input.paySchedules
@@ -221,6 +227,16 @@ function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>
       }
     }
 
+    const yearlyTo: { billId: string; cents: number }[] = [];
+    let yearlyLeftToGive = yearlyCents;
+    for (const y of yearlyLeft) {
+      const cents = Math.min(y.left, yearlyLeftToGive);
+      if (cents <= 0) continue;
+      yearlyTo.push({ billId: y.billId, cents });
+      y.left -= cents;
+      yearlyLeftToGive -= cents;
+    }
+
     // The user's overrides on fun / pond / extra debt / savings, in the order stored.
     for (const o of mine) {
       if (o.channel === "reserve") {
@@ -272,6 +288,7 @@ function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>
       poolBuildCents,
       essentialsCents,
       yearlyCents,
+      yearlyTo,
       remainderCents,
       debtPayments: routed.payments,
       savingsTo,
@@ -313,8 +330,11 @@ function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>
  * ended (the stored pool target is kept), the pond keeps its balance, and unpaid bills carry in. A Step 5
  * reserve shortfall does NOT carry over (Planner update 4): the lower pool
  * balance already carries its effect.
- * Debts: balance + one month's interest − minimum (if due in the plan) −
- * extra payments − rollover received, never below 0. Goals get their savings.
+ * Debts: balance + one month's interest − the minimum actually paid (if due in
+ * the plan, minus any part still unpaid at month end) − extra payments −
+ * rollover received, never below 0. Goals get their savings. Yearly bills get
+ * this month's set-asides; after the due month they start again from 0 (the
+ * bill was paid from the set-aside).
  * (The app replaces these with real balances when it has them.)
  */
 export function nextMonthInput(input: EngineInput, plan: MonthPlan): EngineInput {
@@ -329,7 +349,10 @@ export function nextMonthInput(input: EngineInput, plan: MonthPlan): EngineInput
     debts: input.debts.map((d) => {
       if (d.balanceCents <= 0) return { ...d };
       const dueDate = clampDay(input.month.year, input.month.month, d.dueDay);
-      const minimumPaid = inPlan(input, dueDate) ? d.minPaymentCents : 0;
+      const unpaid = plan.unpaidCarryOut
+        .filter((u) => u.billName === d.name && u.date === dueDate)
+        .reduce((sum, u) => sum + u.cents, 0);
+      const minimumPaid = inPlan(input, dueDate) ? Math.max(0, minimumDueCents(d) - unpaid) : 0;
       const extra = plan.paychecks
         .flatMap((p) => p.debtPayments)
         .filter((x) => x.debtId === d.id)
@@ -337,6 +360,15 @@ export function nextMonthInput(input: EngineInput, plan: MonthPlan): EngineInput
       const rollover = plan.rolloverPayments.filter((r) => r.debtId === d.id).reduce((sum, r) => sum + r.cents, 0);
       const balanceCents = Math.max(0, d.balanceCents + monthlyInterestCents(d) - minimumPaid - extra - rollover);
       return { ...d, balanceCents };
+    }),
+    bills: input.bills.map((b) => {
+      if (b.frequency !== "yearly") return { ...b };
+      if (b.dueMonth === input.month.month) return { ...b, setAsideCents: 0 };
+      const added = plan.paychecks
+        .flatMap((p) => p.yearlyTo)
+        .filter((y) => y.billId === b.id)
+        .reduce((sum, y) => sum + y.cents, 0);
+      return { ...b, setAsideCents: (b.setAsideCents ?? 0) + added };
     }),
     savingsGoals: input.savingsGoals.map((g) => ({
       ...g,

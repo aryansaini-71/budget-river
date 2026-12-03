@@ -58,3 +58,6 @@ Append-only. Format: `date | decision | decided by | why`
 | 2026-12-03 | Debt-free day interpolation used for calculations; UI shows the debt-free date as month + year and days only for impact deltas | Aryan (approved Planner proposal) | Builder question (Planner update 7) |
 | 2026-12-03 | Confirmed Builder choices: extra debt covers balance + this month's interest; reserve freed by an override isn't top-up capacity; projections chain planMonth with debts frozen for 36 months, then average; snowball sorted by today's balance | Aryan (approved Planner proposal) | Planner update 7 |
 | 2026-12-03 | Push m1-engine and open the M1 PR; don't merge until Planner has reviewed | Aryan | Planner update 7 |
+| 2026-12-03 | M1 review fixes: yearly set-asides reported per bill (`yearlyTo`) and carried month to month, reset to 0 after the due month; final minimum = `min(minimum, balance + interest)` for the pool debit and extra room; next month's balance subtracts only the minimum actually paid | Aryan (approved Planner proposal) | Planner code review (update 8) |
+| 2026-12-03 | Confirmed: projected month end for the pool build leaves out timing-gap top-ups and reserve overrides | Aryan (approved Planner proposal) | Planner update 8 |
+| 2026-12-03 | Merge the M1 PR once review fixes 1–3 are green, then start M2 | Aryan (approved Planner proposal) | Planner update 8 |

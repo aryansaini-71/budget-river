@@ -45,7 +45,7 @@ _Updated by Builder Claude at the end of every session._
 - Planner update 4 applied (approved by Aryan): "Essentials short" paycheck warning, "pool short" month-start warning, `nextMonthInput()` (pool, pond, unpaid bills carry to next month; tested)
 - Planner update 5 applied (approved by Aryan): `poolTarget()` (max `requiredPoolStart` over 12 months; worked example = 142000), pool build every month (lowers X), `poolBuilding` warning, docs/02 step 7 and docs/03 updated
 - Planner update 6 applied (approved by Aryan): worked example starts at $1,420; second example "Building the pool" ($1,200 start) in docs/03 and tests
-- No open Planner questions
+- Planner update 8 (code review, approved by Aryan): fixes 1–3 done (yearly set-asides carry month to month, final minimum payment, only paid minimums reduce balances); M5 caching note in docs/08; M2 question about semi-monthly dates and moved paydays in QUESTIONS.md
 
 - M1 rest done, test-first: setup month (`planFromDate`), Step 6 rollover + month-to-month balances, allocation overrides (capped warnings, Step 4 re-run on reserve changes, `unmatchedOverrides`), debt projections (`projectDebts`, `compareStrategies`, `impactOf`, "This debt is growing", 600-month cap). 101 engine tests + 8 others green
 - Planner update 7 applied (approved by Aryan): pool build from the projected month-end pool (setup month no longer overshoots), debt-free date shown as month + year in the UI (docs/04)

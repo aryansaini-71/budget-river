@@ -44,6 +44,7 @@ Each milestone ends with something you can open on your phone. Don't start the n
 - [ ] Leaks list (keep / cancel reminder)
 - [ ] Challenges (5 starter challenges)
 - [ ] Debt impact on spending rows
+  - Note (Planner update 8): cache `impactOf` and the debt budgets (`monthlyDebtBudgets`) per stored month plan; they chain 36 `planMonth` runs, too slow to recompute for every spending row.
 - [ ] Month complete screen + level counter
 
 ## M6 — Ship

@@ -3,7 +3,7 @@
 // on their due dates. Yearly bills never touch the pool (own set-asides).
 import { mulDivCeil, splitEvenly } from "../money";
 import { clampDay, nextMonth, repeatingDatesInMonth, type ISODate, type YearMonth } from "./dates";
-import { rolloverPayments } from "./debts";
+import { minimumDueCents, rolloverPayments } from "./debts";
 import { BASE_COUNT, paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, splitByIncome } from "./reserve";
 import type { EngineInput, UnpaidBill } from "./types";
@@ -94,7 +94,7 @@ export function poolDebitsInMonth(input: EngineInput): PoolDebit[] {
   }
   for (const debt of input.debts) {
     if (debt.balanceCents > 0) {
-      out.push({ date: clampDay(year, month, debt.dueDay), name: debt.name, amountCents: debt.minPaymentCents });
+      out.push({ date: clampDay(year, month, debt.dueDay), name: debt.name, amountCents: minimumDueCents(debt) });
     }
   }
   // Step 6: one debit per paid-off debt, on its old due date.

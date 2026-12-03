@@ -8,14 +8,19 @@ export function monthlyInterestCents(debt: Pick<Debt, "balanceCents" | "aprBps">
   return mulDivCeil(Math.max(0, debt.balanceCents), debt.aprBps, 10000 * 12);
 }
 
+/** This month's minimum, never more than what's owed: min(minimum, balance + interest). */
+export function minimumDueCents(debt: Debt): number {
+  return Math.min(debt.minPaymentCents, Math.max(0, debt.balanceCents) + monthlyInterestCents(debt));
+}
+
 export const activeDebts = (input: EngineInput) => input.debts.filter((d) => d.balanceCents > 0);
 
 /**
  * How much extra each active debt can still take this month: its balance plus
- * this month's interest, minus its own minimum (paid from the pool).
+ * this month's interest, minus its own (final) minimum paid from the pool.
  */
 export function debtRoomCents(debt: Debt): number {
-  return Math.max(0, debt.balanceCents + monthlyInterestCents(debt) - debt.minPaymentCents);
+  return Math.max(0, debt.balanceCents + monthlyInterestCents(debt) - minimumDueCents(debt));
 }
 
 export interface RolloverPayment {
