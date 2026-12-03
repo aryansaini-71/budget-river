@@ -22,7 +22,10 @@ export interface BasePaycheck {
   yearlyPlannedCents: number; // this paycheck's share of yearly set-asides
   essentialsCents: number; // part of the reserve, handed to the Essentials channel (≤ planned)
   yearlyCents: number; // part of the reserve, moved to yearly bills' set-asides (≤ planned)
+  reserveAdjustPlannedCents: number; // reserve override: wanted change to the reserve (+/−)
+  reserveAdjustCents: number; // applied change (part of reserveCents)
   remainderCents: number; // X = P − reserve, split in Step 5
+  topUpCapacityCents: number; // how much a timing gap may take from this paycheck
   shortfallCents: number; // reserve this paycheck couldn't cover (carried to the next one)
 }
 
@@ -136,15 +139,24 @@ function fundPaycheck(p: BasePaycheck, carry: Record<string, number>, unpaid: Un
   const poolBuildCents = Math.min(p.poolBuildPlannedCents, left - reservePart);
   const essentialsCents = Math.min(p.essentialsPlannedCents, reservePart);
   const yearlyCents = Math.min(p.yearlyPlannedCents, reservePart - essentialsCents);
+
+  // Reserve override: raise up to all of X; lower down to catch-up + essentials
+  // + yearly (money that never enters the pool). Freed money is not top-up capacity.
+  const x = left - reservePart - poolBuildCents;
+  const reserveNow = catchUpCents + reservePart + poolBuildCents;
+  const floor = catchUpCents + essentialsCents + yearlyCents;
+  const reserveAdjustCents = Math.max(floor - reserveNow, Math.min(p.reserveAdjustPlannedCents, x));
   return {
     ...p,
-    reserveCents: catchUpCents + reservePart + poolBuildCents,
+    reserveCents: reserveNow + reserveAdjustCents,
+    reserveAdjustCents,
     catchUpCents,
     catchUps,
     poolBuildCents,
     essentialsCents,
     yearlyCents,
-    remainderCents: left - reservePart - poolBuildCents,
+    remainderCents: x - reserveAdjustCents,
+    topUpCapacityCents: x - Math.max(0, reserveAdjustCents),
     shortfallCents,
   };
 }
@@ -160,7 +172,11 @@ const poolCredit = (p: BasePaycheck) => p.reserveCents - p.catchUpCents - p.esse
  * base paychecks (each part rounded up, the last takes the rest).
  * (No unpaid bills yet: those are added by `simulatePool`.)
  */
-export function planBasePaychecks(input: EngineInput, poolBuildCents = 0): BasePaycheck[] {
+export function planBasePaychecks(
+  input: EngineInput,
+  poolBuildCents = 0,
+  reserveAdjust: Record<string, number> = {}, // key `${date}|${scheduleId}`
+): BasePaycheck[] {
   const need = fixedMonthlyNeed(input);
   const reserves = reservePerPaycheck(need.totalCents, input.paySchedules);
 
@@ -200,6 +216,9 @@ export function planBasePaychecks(input: EngineInput, poolBuildCents = 0): BaseP
         catchUpCents: 0,
         catchUps: [],
         poolBuildPlannedCents: build[n],
+        reserveAdjustPlannedCents: reserveAdjust[`${p.date}|${p.scheduleId}`] ?? 0,
+        reserveAdjustCents: 0,
+        topUpCapacityCents: 0,
         poolBuildCents: 0,
         essentialsPlannedCents: part.essentials[i] ?? 0,
         yearlyPlannedCents: part.yearly[i] ?? 0,
@@ -249,7 +268,7 @@ export function simulatePool(
       if (p.date !== day) continue;
       const f = fundPaycheck(p, carry, unpaid);
       funded.push(f);
-      capacity.push(f.remainderCents);
+      capacity.push(f.topUpCapacityCents);
       pool += poolCredit(f);
     }
     for (const bill of debits) {

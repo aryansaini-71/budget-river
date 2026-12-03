@@ -1,8 +1,7 @@
 // The money engine's entry point: plan one month (docs/03, Steps 1–5 and 7).
 // Pure: no React, no database, no clock. Same input → same output.
 //
-// Not built yet (later M1 sessions): allocation overrides, debt projections
-// and impactOf.
+// Debt projections and impactOf live in ./projections.
 import {
   inPlan,
   planBasePaychecks,
@@ -23,7 +22,7 @@ import {
 } from "./debts";
 import { paydaysInMonth } from "./paydays";
 import { fixedMonthlyNeed, reservePerPaycheck, type FixedNeed } from "./reserve";
-import type { EngineInput, UnpaidBill } from "./types";
+import type { AllocationOverride, EngineInput, UnpaidBill } from "./types";
 import { routeExtraDebt, routeSavings, splitRemainder, takeTopUp, type Split } from "./waterfall";
 
 export type { EngineInput, UnpaidBill } from "./types";
@@ -37,7 +36,8 @@ export type PaycheckWarning =
   | { kind: "paycheckShortfall"; shortCents: number; carriedTo: ISODate | null }
   | { kind: "smallRemainder" }
   | { kind: "catchingUp"; billName: string; cents: number } // "Catching up $X for <bill>"
-  | { kind: "essentialsShort"; shortCents: number }; // "Essentials short $X this week"
+  | { kind: "essentialsShort"; shortCents: number } // "Essentials short $X this week"
+  | { kind: "overrideCapped"; channel: AllocationOverride["channel"]; wantedCents: number; appliedCents: number; note?: string };
 
 export type MonthWarning =
   | { kind: "poolShort"; shortCents: number } // "Your bills pool is $X short for this month's early bills."
@@ -63,6 +63,7 @@ export interface PaycheckPlan {
   remainderCents: number; // X before any top-up
   debtPayments: { debtId: string; cents: number }[]; // where extraDebt goes
   savingsTo: { goalId: string | null; cents: number }[]; // where savings go
+  overrides: AllocationOverride[]; // the user's overrides on this paycheck (with notes)
   warnings: PaycheckWarning[];
 }
 
@@ -80,14 +81,57 @@ export interface MonthPlan {
   paychecks: PaycheckPlan[];
   pondEndCents: number;
   unpaidCarryOut: UnpaidBill[]; // pass as next month's `unpaidCarryIn`
+  unmatchedOverrides: AllocationOverride[]; // kept, but no paycheck on that date this month
 }
 
+type SplitKey = keyof Split;
+const KEY: Record<Exclude<AllocationOverride["channel"], "reserve">, SplitKey> = {
+  fun: "funCents",
+  pond: "pondCents",
+  extraDebt: "extraDebtCents",
+  savings: "savingsCents",
+};
+const paycheckKey = (date: string, scheduleId: string) => `${date}|${scheduleId}`;
+
+/** Take `cents` out of a split: `first` channel, then fun → savings → extra debt → pond. */
+function takeFrom(split: Split, cents: number, first: SplitKey): Split {
+  const out = { ...split };
+  let left = cents;
+  for (const k of [first, "funCents", "savingsCents", "extraDebtCents", "pondCents"] as const) {
+    const t = Math.min(left, out[k]);
+    out[k] -= t;
+    left -= t;
+  }
+  return out;
+}
+
+/**
+ * Plan one month (docs/03). Allocation overrides: a reserve override changes
+ * how much the paycheck sends to the pool, so the month is planned once to see
+ * what the absorbing channel holds, then again with the reserve change
+ * (Step 4 re-runs: top-ups and dry-channel warnings follow from it).
+ */
 export function planMonth(input: EngineInput): MonthPlan {
+  const reserveOverrides = input.allocationOverrides.filter((o) => o.channel === "reserve");
+  if (reserveOverrides.length === 0) return planMonthCore(input, {});
+
+  const first = planMonthCore({ ...input, allocationOverrides: [] }, {});
+  const adjust: Record<string, number> = {};
+  for (const o of reserveOverrides) {
+    const p = first.paychecks.find((x) => x.kind === "base" && x.date === o.paycheckDate && x.scheduleId === o.scheduleId);
+    if (!p) continue;
+    const wanted = o.amountCents - p.reserveCents;
+    adjust[paycheckKey(p.date, p.scheduleId)] = wanted > 0 ? Math.min(wanted, p[KEY[o.absorbFrom]]) : wanted;
+  }
+  return planMonthCore(input, adjust);
+}
+
+function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>): MonthPlan {
   const need = fixedMonthlyNeed(input);
   const reserveBySchedule = reservePerPaycheck(need.totalCents, input.paySchedules);
   const poolTargetCents = input.poolTargetCents ?? poolTarget(input);
   const poolBuild = Math.max(0, poolTargetCents - input.poolStartCents);
-  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input, poolBuild), poolDebitsInMonth(input), {
+  const pool = simulatePool(input.poolStartCents, planBasePaychecks(input, poolBuild, reserveAdjust), poolDebitsInMonth(input), {
     unpaidIn: input.unpaidCarryIn,
   });
   const base = pool.paychecks; // funded, with catch-ups
@@ -111,6 +155,7 @@ export function planMonth(input: EngineInput): MonthPlan {
 
   const paychecks: PaycheckPlan[] = all.map((p) => {
     const warnings: PaycheckWarning[] = [];
+    const mine = input.allocationOverrides.filter((o) => o.paycheckDate === p.date && o.scheduleId === p.scheduleId);
     let reserveCents = 0;
     let catchUpCents = 0;
     let poolBuildCents = 0;
@@ -131,7 +176,7 @@ export function planMonth(input: EngineInput): MonthPlan {
       }
       essentialsCents = b.essentialsCents;
       yearlyCents = b.yearlyCents;
-      remainderCents = b.remainderCents;
+      remainderCents = b.remainderCents + b.reserveAdjustCents; // X before overrides and top-ups
       if (b.shortfallCents > 0) {
         const next = base.find((x) => x.scheduleId === p.scheduleId && x.date > p.date);
         warnings.push({ kind: "paycheckShortfall", shortCents: b.shortfallCents, carriedTo: next?.date ?? null });
@@ -139,6 +184,12 @@ export function planMonth(input: EngineInput): MonthPlan {
       if (remainderCents < LOW_REMAINDER_CENTS) warnings.push({ kind: "smallRemainder" });
 
       split = splitRemainder(remainderCents, { pondRoomCents: input.pond.targetCents - pondBalance, hasDebt: hasDebt() });
+      // Reserve override: the change comes out of (or goes into) its absorbFrom channel.
+      if (b.reserveAdjustCents !== 0) {
+        const o = mine.filter((x) => x.channel === "reserve").at(-1)!;
+        if (b.reserveAdjustCents > 0) split = takeFrom(split, b.reserveAdjustCents, KEY[o.absorbFrom]);
+        else split = { ...split, [KEY[o.absorbFrom]]: split[KEY[o.absorbFrom]] - b.reserveAdjustCents };
+      }
       for (const t of pool.topUps.filter((t) => t.paycheckDate === p.date && t.scheduleId === p.scheduleId)) {
         const hadFun = split.funCents > 0;
         const r = takeTopUp(split, t.amountCents);
@@ -157,6 +208,29 @@ export function planMonth(input: EngineInput): MonthPlan {
         split = { funCents: 0, pondCents: 0, extraDebtCents: p.amountCents, savingsCents: 0 };
       } else {
         split = { funCents: 0, pondCents: 0, extraDebtCents: 0, savingsCents: p.amountCents };
+      }
+    }
+
+    // The user's overrides on fun / pond / extra debt / savings, in the order stored.
+    for (const o of mine) {
+      if (o.channel === "reserve") {
+        if (reserveCents !== o.amountCents) {
+          warnings.push({ kind: "overrideCapped", channel: "reserve", wantedCents: o.amountCents, appliedCents: reserveCents, note: o.note });
+        }
+        continue;
+      }
+      const c = KEY[o.channel];
+      const a = KEY[o.absorbFrom];
+      if (c === a) continue;
+      const diff = o.amountCents - split[c];
+      if (diff >= 0) {
+        const take = Math.min(diff, split[a]);
+        split = { ...split, [c]: split[c] + take, [a]: split[a] - take };
+        if (take < diff) {
+          warnings.push({ kind: "overrideCapped", channel: o.channel, wantedCents: o.amountCents, appliedCents: split[c], note: o.note });
+        }
+      } else {
+        split = { ...split, [c]: o.amountCents, [a]: split[a] - diff };
       }
     }
 
@@ -191,6 +265,7 @@ export function planMonth(input: EngineInput): MonthPlan {
       remainderCents,
       debtPayments: routed.payments,
       savingsTo,
+      overrides: mine,
       warnings,
     };
   });
@@ -217,6 +292,9 @@ export function planMonth(input: EngineInput): MonthPlan {
     paychecks,
     pondEndCents: pondBalance,
     unpaidCarryOut: pool.unpaidCarryOut,
+    unmatchedOverrides: input.allocationOverrides.filter(
+      (o) => !paychecks.some((p) => p.date === o.paycheckDate && p.scheduleId === o.scheduleId),
+    ),
   };
 }
 
