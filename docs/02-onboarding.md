@@ -52,7 +52,8 @@ Pre-fill: repeated deposits with the same description, ~same amount, regular int
 ### 4. Fixed expenses
 List of rows: name · amount · due day · frequency (monthly / weekly / bi-weekly / yearly) · paid from (account, optional) · category.
 - Quick-add chips: Rent, Phone, Internet, Insurance, Gym, Transit pass, Streaming.
-- Yearly bills are converted to a monthly set-aside by the engine (`03`).
+- Yearly bills are converted to a monthly set-aside by the engine (`03`). For a yearly bill, also ask the **due month** and "Saved anything toward it already?" (default $0) → `set_aside_cents`.
+- Weekly and bi-weekly bills ask "When is the next one due?" (a date) instead of a due day → `anchor_date`.
 
 Pre-fill: same merchant + same amount (±5%) in consecutive months, or known subscription merchants.
 

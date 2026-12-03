@@ -12,7 +12,13 @@ interface EngineInput {
   month: { year: number; month: number };          // plan month, 1–12
   paySchedules: { id; amountCents; frequency: Frequency; anchorDate: string }[];
   paycheckOverrides: { date: string; scheduleId; amountCents }[];  // user edited a week
-  bills: { id; name; amountCents; frequency: 'monthly'|'weekly'|'biweekly'|'yearly'; dueDay: number }[];
+  bills: {
+    id; name; amountCents; frequency: 'monthly'|'weekly'|'biweekly'|'yearly';
+    dueDay: number;            // monthly + yearly
+    dueMonth?: number;         // yearly only, 1–12
+    anchorDate?: string;       // weekly + biweekly only: a known due date
+    setAsideCents?: number;    // yearly only: saved toward it so far (default 0)
+  }[];
   essentials: { id; name; monthlyCents }[];       // groceries, gas, transit — spent through the month
   debts: { id; name; balanceCents; aprBps: number; minPaymentCents; dueDay; rank: number }[];
   pond: { balanceCents; targetCents };             // default target 100000
@@ -34,7 +40,9 @@ Monthly equivalents:
 - monthly bill → amount
 - weekly bill → `amount × 52 / 12`
 - biweekly bill → `amount × 26 / 12`
-- yearly bill → `amount / 12` (a "sinking fund")
+- yearly bill → its **monthly set-aside** (a per-bill sinking fund):
+  `ceil((amount − setAsideCents) / monthsUntilDue)`, where `monthsUntilDue` counts from the plan month to the due month, **including the due month** (min 1). In the months after it's paid (set-aside back to 0, next due date a year away) this works out to `ceil(amount / 12)`.
+  Example: $1,200 due in 3 months, $0 saved → $400/month for 3 months, then $100/month.
 - essentials → monthlyCents
 - each debt with balance > 0 → its minimum payment (+ any **rollover**, see Step 6)
 
@@ -48,11 +56,14 @@ Several pay schedules: each carries a share of F in proportion to its base month
 
 Each base paycheck sends R into the **bills pool**. Essentials are drawn from the pool evenly on each base payday (`essentials / baseCount`) — that money moves to the "Essentials" channel for spending. Bills and debt minimums are paid out of the pool on their due date.
 
+**Yearly bills are the exception:** their monthly set-aside is part of F (so part of R, taken from each base paycheck), but it does **not** go into the pool. On each base payday it moves to the bill's own `setAsideCents` (`yearlySetAside / baseCount`, `ceil`; the last base paycheck of the month takes the rest so the month's total is exact). The bill is paid from its set-aside on its due date. Movements: `to_bill_set_aside`, then `bill_paid` (see `06`).
+
 ## Step 4 — Cash-flow check (timing)
 Simulate the month day by day. Order within a day: paycheck credits first, then bill debits.
 - `pool = poolStartCents`
-- on each base payday: `pool += R − essentialsPerPaycheck`
-- on each due date: `pool −= bill`
+- on each base payday: `pool += R − essentialsPerPaycheck − yearlySetAsidePerPaycheck`
+- on each due date: `pool −= bill` (monthly bills on `dueDay`; weekly/biweekly bills on every date generated from `anchorDate` + 7 / 14 days that falls in the month)
+- **Yearly bills never touch the pool** (paid from their own set-aside), so they are not in the cash-flow simulation or in `requiredPoolStart`.
 - If `pool` would go below 0 on any day → **timing gap** of `g` cents. Fix it by moving `g` into the reserve of the latest base paycheck before that date, taken from that paycheck's remainder in this order: **fun → savings → extra debt → pond**. If that's not enough, show a **dry channel** warning: "You're short $X for <bill> on <date>."
 - **A timing gap may take fun to $0 on that paycheck.** Bills come before fun. ("Fun always gets 20%" only protects fun from the *pond and the split*, not from a bill that's actually due.) Show the reason on that paycheck: "Fun paused this week to cover Rent on the 1st."
 - **Gap before the first payday of the month** (no earlier base paycheck in this month to take from): straight **dry channel** warning with the amount. Never reach back into a past month — that money is already spent. In steady state this doesn't happen, because each month's paychecks also refill the pool for next month's early bills (see "Required pool start").
@@ -70,6 +81,7 @@ The engine plans **only the rest of the month** from the sign-up date:
 - Bills and debt minimums: only those **due on or after** today.
 - Essentials: `essentials × remainingBasePaychecks / baseCount`.
 - **Pool catch-up:** the setup month's reserve must also build next month's starting pool. `catchUp = max(0, requiredPoolStart(nextMonth) − poolStartCents)`, spread over the remaining base paychecks (`ceil`) and added to each one's reserve.
+- **No catch-up for yearly bills.** Their set-aside formula already spreads any gap over the months left before the due date.
 - If the remaining paychecks can't cover remaining bills + catch-up: fun pauses first (same order as a timing gap), then dry-channel warnings. The month is marked **"Setup month"** in the UI and doesn't count as a level.
 - No remaining base paychecks this month (signed up after the last payday): show a "Your plan starts on <next month 1st>" screen with next month's plan as a preview.
 - From the 1st of next month the normal engine runs.
@@ -164,7 +176,9 @@ Jan 29 (5th Friday) = bonus wave → $700.00 to #1 debt.
 - [ ] Debt paid mid-month → overflow to #2, rollover next month
 - [ ] No debts → 80/20 savings/fun
 - [ ] Allocation override with note survives a recalculation
-- [ ] Yearly bill → monthly sinking fund
+- [ ] Yearly bill set-aside: $1,200 due in 3 months, $0 saved → $400/month for 3 months, then $100/month
+- [ ] Adding a yearly bill does not change `requiredPoolStart` (worked example stays 98825)
+- [ ] Weekly/biweekly bills debit the pool on dates generated from `anchorDate`
 - [ ] Debt that never ends (min ≤ interest) is flagged
 - [ ] Property test: for every paycheck, sum of channels == P exactly
 - [ ] `requiredPoolStart` for the worked example == 98825

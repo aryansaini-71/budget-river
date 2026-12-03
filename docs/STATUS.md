@@ -34,8 +34,11 @@ _Updated by Builder Claude at the end of every session._
 - Product name **BudgetRiver** (docs, CLAUDE.md, app title and home page); Google sign-in moved to M6; all pending decisions approved
 - QUESTIONS.md: everything answered; only "which domain?" left (needed by M6)
 
+## Planner update 2 (applied 2026-12-03, approved by Aryan)
+- Weekly/biweekly bills: `anchor_date`. Yearly bills: per-bill set-aside (`set_aside_cents`, `to_bill_set_aside` movement), kept out of the pool and `requiredPoolStart`. Docs 02, 03, 06 updated
+
 ## Next
-1. M1: the money engine, test-first: `lib/money.ts`, then Steps 1–7 from docs/03, including the new checklist tests (`requiredPoolStart` = 98825; setup month starting Jan 20 2027)
+1. M1: the money engine, test-first: `lib/money.ts`, then Steps 1–7 from docs/03, including the new checklist tests (`requiredPoolStart` = 98825; setup month starting Jan 20 2027; yearly set-aside $400 × 3 then $100; weekly bills from `anchorDate`)
 
 ## Blockers
 - None

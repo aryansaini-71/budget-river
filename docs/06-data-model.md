@@ -45,8 +45,10 @@ Conventions:
 | name | text | |
 | amount_cents | bigint | |
 | frequency | text | monthly \| weekly \| biweekly \| yearly |
-| due_day | smallint | 1–31 |
+| due_day | smallint null | 1–31; monthly + yearly bills |
 | due_month | smallint null | yearly bills only |
+| anchor_date | date null | weekly + biweekly bills: a known due date. Check: `anchor_date is not null` when frequency is weekly/biweekly |
+| set_aside_cents | bigint | default 0; yearly bills only — money saved toward it; changed only by `movements` |
 | category | text | |
 | account_id | uuid null fk | |
 | source | text | 'manual' \| 'statement' |
@@ -83,7 +85,7 @@ One row per user: `balance_cents bigint` (changed only by `movements`).
 | column | type | notes |
 |---|---|---|
 | date | date | |
-| kind | text | `paycheck_received` \| `bill_paid` \| `debt_payment` \| `to_savings` \| `to_pond` \| `from_pond` \| `from_savings` \| `balance_correction` |
+| kind | text | `paycheck_received` \| `bill_paid` \| `debt_payment` \| `to_bill_set_aside` \| `to_savings` \| `to_pond` \| `from_pond` \| `from_savings` \| `balance_correction` |
 | amount_cents | bigint | always positive; `kind` gives the direction |
 | schedule_id / pay_date | uuid null / date null | the paycheck it belongs to (planned allocation it fulfils) |
 | bill_id | uuid null fk bills | |
@@ -94,8 +96,9 @@ One row per user: `balance_cents bigint` (changed only by `movements`).
 | source | text | `manual` \| `import` \| `sync` (later) |
 
 Rules:
-- Insert a movement **and** update the matching balance (`debts.balance_cents`, `pond.balance_cents`, `savings_goals.saved_cents`) **in one database transaction** (a Postgres function called via RPC). Never update those balances any other way.
+- Insert a movement **and** update the matching balance (`debts.balance_cents`, `pond.balance_cents`, `savings_goals.saved_cents`, `bills.set_aside_cents`) **in one database transaction** (a Postgres function called via RPC). Never update those balances any other way.
 - `balance_correction` is for when the real balance differs (interest, card purchases): user taps "Update balance" and enters what their statement says; we store the difference. A debt hitting 0 sets `paid_off_at`.
+- Yearly bills: each paycheck's set-aside is a `to_bill_set_aside` movement (raises `bills.set_aside_cents`); paying the bill is a `bill_paid` movement that takes the amount out of `set_aside_cents` (back to 0 when fully paid).
 - UI actions that create movements (M3): **Mark paycheck received**, **Mark bill paid**, **Mark debt payment sent** (pre-filled with the planned amount), **Move to savings / pond**. One-tap "Mark all as done for this paycheck".
 
 ### month_plans
