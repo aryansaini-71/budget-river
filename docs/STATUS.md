@@ -52,8 +52,14 @@ _Updated by Builder Claude at the end of every session._
 - No open Planner questions
 
 ## Next
-1. Planner reviews the M1 PR; merge after that (Aryan)
-2. M2 per docs/08
+1. Merge M1 into `main` (review fixes done; the M1 PR was never opened on GitHub, see handoff)
+2. **M2 plan** (docs/08, 06, 02, 07):
+   - **Needs Aryan first:** (a) `pnpm supabase login` + `pnpm supabase link` to the dev project (his Supabase login + DB password, typed by him); (b) `SUPABASE_SECRET_KEY` in `.env.local` (server only) so RLS tests can create 2 throwaway test users without sending emails
+   - A. Migrations, one per change: profiles + pond + default "General savings" goal created on sign-up (trigger); accounts, pay_schedules, paycheck_overrides, bills, essentials, debts, savings_goals; movements + balance-update RPC (one transaction); month_plans, allocation_overrides; transactions, imports, recurring_merchants, category_limits, challenges / user_challenges. RLS + `user_id` index on each; generate `src/lib/db/types.ts`
+   - B. RLS integration tests (Vitest, users A/B) for every table; RPC tests
+   - C. `buildEngineInput(rows)` (pure, tested) → run engine in a server action → upsert `month_plans`
+   - D. Onboarding steps 3–7 (react-hook-form + Zod, validation rules from docs/02, card → debt link, drag order with snowball/avalanche chips + `compareStrategies`), then engine output as a plain list on /river
+   - Done when: Aryan enters his real income, bills and debts and sees the engine output as a plain list
 
 ## Blockers
 - None
