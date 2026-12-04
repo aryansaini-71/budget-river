@@ -57,7 +57,7 @@ GEMINI_API_KEY=                    # server only, paid tier
 - Server Components by default; `"use client"` only for interactive pieces (river animation, drag, swipe, forms).
 - Mutations via Server Actions; after any change to income/bills/debts/overrides → recompute the current month plan and `revalidatePath('/river')`.
 - `lib/money.ts`: `toCents("12.34")`, `formatCAD(1234)` → "$12.34". No other file formats money.
-- Generate DB types: `pnpm supabase gen types typescript --linked > src/lib/db/types.ts` (hosted dev project; no Docker).
+- Generate DB types: `pnpm db:types` (= `supabase gen types --lang=typescript --schema public --remote`, hosted dev project; no Docker). The Supabase CLI targets the local database by default: pass `--remote` to commands that should hit the linked project.
 
 ## Costs (personal-project scale)
 - Vercel Hobby, Supabase Free: $0.

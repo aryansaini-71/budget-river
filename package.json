@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "supabase": "supabase",
-    "test:db": "vitest run --config vitest.db.config.mts"
+    "test:db": "vitest run --config vitest.db.config.mts",
+    "db:types": "supabase gen types --lang=typescript --schema public --remote > src/lib/db/types.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

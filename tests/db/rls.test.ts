@@ -112,10 +112,10 @@ describe.skipIf(!hasDbEnv)("RLS on every table (hosted dev project)", () => {
     if (change) expect(mine.data![0]).not.toMatchObject(change);
   });
 
-  it("signed-out (anon) clients see nothing", async () => {
-    for (const [table] of tables) {
+  it("signed-out (anon) clients have no access to any table at all", async () => {
+    for (const table of [...tables.map(([t]) => t), "challenges"]) {
       const r = await anon().from(table).select("*").limit(1);
-      expect(r.error !== null || r.data?.length === 0, table).toBe(true);
+      expect(r.error?.code, table).toBe("42501"); // permission denied, not just 0 rows
     }
   });
 
@@ -164,7 +164,14 @@ describe.skipIf(!hasDbEnv)("sign-up defaults and balances (hosted dev project)",
       .single();
     expect(debt.error).toBeNull();
     const direct = await C.client.from("debts").update({ balance_cents: 0 }).eq("id", debt.data!.id);
-    expect(direct.error).not.toBeNull(); // no UPDATE grant on balance_cents
+    expect(direct.error?.code).toBe("42501"); // no UPDATE grant on balance_cents
+    const goal = await C.client.from("savings_goals").select("id").eq("is_default", true).single();
+    const savedDirect = await C.client.from("savings_goals").update({ saved_cents: 999 }).eq("id", goal.data!.id);
+    expect(savedDirect.error?.code).toBe("42501");
+    const flagDirect = await C.client.from("savings_goals").update({ is_default: false }).eq("id", goal.data!.id);
+    expect(flagDirect.error?.code).toBe("42501");
+    const pondDirect = await C.client.from("pond").update({ balance_cents: 999 }).eq("user_id", C.id);
+    expect(pondDirect.error?.code).toBe("42501");
 
     const pay = await C.client.rpc("apply_movement", {
       p_kind: "debt_payment", p_amount_cents: 4000, p_date: "2027-01-05", p_debt_id: debt.data!.id, p_channel: "extraDebt",

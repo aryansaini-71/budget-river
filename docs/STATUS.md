@@ -3,7 +3,7 @@
 _Updated by Builder Claude at the end of every session._
 
 **Current milestone:** M2 — Database + manual onboarding (in progress, branch `m2-db`)
-**Last updated:** 2026-12-03 by Builder (session 1, continued)
+**Last updated:** 2026-12-04 by Builder (session 1, continued)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
 ## Done
@@ -21,7 +21,6 @@ _Updated by Builder Claude at the end of every session._
 ## Not done / not verified
 - Google sign-in (see QUESTIONS: ship magic link first?)
 - Superpowers plugin (Aryan installs it with `/plugin`)
-- `supabase link` (CLI → hosted project): deferred to M2, when the first migration exists. Needs Aryan's Supabase login + DB password
 
 ## Setup notes (for future sessions)
 - Local env: `.env.local` (git-ignored) holds `NEXT_PUBLIC_SUPABASE_URL` (no `/rest/v1/` suffix) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
@@ -61,8 +60,13 @@ _Updated by Builder Claude at the end of every session._
    - Done when: Aryan enters his real income, bills and debts and sees the engine output as a plain list
 
 ## M2 progress (branch `m2-db`, not pushed)
-- `supabase init` done (`supabase/config.jsonc`). 4 migrations written, **not yet applied**: core tables, movements + `apply_movement` / `correct_balance`, sign-up defaults trigger, import / spend tables. See docs/06 "As built"
-- RLS + RPC integration tests in `tests/db/` (`pnpm test:db`, 25 tests). They skip without `SUPABASE_SECRET_KEY`, so they haven't run yet
+- CLI logged in and linked to the dev project (`neuxbuiicopejamhbeig`); `SUPABASE_SECRET_KEY` in `.env.local`
+- **Parts A + B done:** 5 migrations **applied to the dev project**: core tables, movements + `apply_movement` / `correct_balance`, sign-up defaults trigger, import / spend tables, least-privilege grants. See docs/06 "As built"
+- **Security fix:** the dev project had Supabase's old default privileges (everything granted to `anon` / `authenticated`), which let a user edit balances directly. Fixed with the `least_privilege_grants` migration; tests now check it (docs/06)
+- RLS + RPC integration tests in `tests/db/`: `pnpm test:db` **25/25 green** against the dev project; throwaway users are deleted afterwards
+- Advisors: no performance warnings; 2 accepted security warnings (the two balance RPCs are SECURITY DEFINER by design); leaked-password protection is off (Aryan, optional)
+- `src/lib/db/types.ts` generated (`pnpm db:types`)
+- Next: part C (`buildEngineInput` + server action → `month_plans`), then part D (onboarding steps 3–7, plain list on /river)
 
 ## Blockers
-- `supabase login` / `link` hasn't happened (no access token, no project ref) and `SUPABASE_SECRET_KEY` in `.env.local` is empty. Needed to push the migrations and run `pnpm test:db`
+- None

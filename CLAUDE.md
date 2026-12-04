@@ -51,7 +51,7 @@ pnpm test:e2e     # playwright
 pnpm test:db      # RLS + RPC integration tests against the hosted dev project (needs SUPABASE_SECRET_KEY)
 pnpm lint && pnpm typecheck
 pnpm supabase db push      # apply new migrations to the linked hosted dev project
-pnpm supabase gen types typescript --linked > src/lib/db/types.ts
+pnpm db:types              # regenerate src/lib/db/types.ts from the linked dev project
 ```
 
 **No Docker, no local Supabase** (decided 2026-12-03). Development uses a **hosted free-tier Supabase dev project**.
