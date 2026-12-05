@@ -37,7 +37,8 @@ src/
     import/
       extract-text.ts  redact.ts  gemini.ts  schema.ts  recurring.ts
       __tests__/
-    db/                           # supabase clients + typed queries
+    db/                           # supabase clients + generated types (types.ts)
+    plan/                         # DB rows → EngineInput (pure, tested) + recompute → month_plans (server)
     money.ts                      # cents helpers, CAD formatting
 supabase/
   migrations/  seed.sql  tests/

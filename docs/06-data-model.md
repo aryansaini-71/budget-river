@@ -17,6 +17,8 @@ Conventions:
 | timezone | text | e.g. 'America/Edmonton' |
 | pond_target_cents | bigint | default 100000 |
 | bonus_rule | text | 'debt' \| 'savings' \| 'normal', default 'debt' |
+| plan_start_date | date null | the day the plan starts (onboarding finished); its month is the setup month |
+| pool_start_cents | bigint null | step 7 "already set aside for upcoming bills": the bills pool on plan_start_date |
 | onboarding_step | int | resume point |
 
 ### accounts
@@ -114,6 +116,8 @@ Snapshot of engine output for a month (so history doesn't change when settings c
 | status | text | 'active' \| 'complete' |
 
 Current month is recomputed on every relevant change; on month end the row is frozen (`status = 'complete'`).
+
+As built (M2 part C): `src/lib/plan/recompute.ts` loads the user's rows, `buildEngineInput` maps them (pure, tested), and `planThrough` plans from the month after the latest saved plan up to the current month (in the user's timezone): that month starts with the saved plan's ending bills pool and unpaid bills (`nextMonthInput`). With no saved plan it starts in the month of `profiles.plan_start_date` (setup month, `planFromDate`) with `profiles.pool_start_cents`. Debts, goals, the pond and yearly set-asides always come from the tables (real balances). Months in between are saved as `complete`, the current month as `active`, and older `active` rows are frozen. At most 24 months are chained. `engine_version` = `ENGINE_VERSION` in recompute.ts.
 
 ### allocation_overrides
 | pay_date | date | |

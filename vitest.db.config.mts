@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // Database integration tests (RLS, RPCs) against the hosted Supabase dev
@@ -8,7 +9,11 @@ import { defineConfig } from "vitest/config";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 export default defineConfig({
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    // "server-only" throws outside Next.js; server modules are tested here directly.
+    alias: { "server-only": fileURLToPath(new URL("./tests/db/server-only-stub.ts", import.meta.url)) },
+  },
   test: {
     environment: "node",
     include: ["tests/db/**/*.test.ts"],

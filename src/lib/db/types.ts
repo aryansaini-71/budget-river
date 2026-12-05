@@ -604,7 +604,9 @@ export type Database = {
           currency: string
           display_name: string | null
           onboarding_step: number
+          plan_start_date: string | null
           pond_target_cents: number
+          pool_start_cents: number | null
           timezone: string
           updated_at: string | null
           user_id: string
@@ -616,7 +618,9 @@ export type Database = {
           currency?: string
           display_name?: string | null
           onboarding_step?: number
+          plan_start_date?: string | null
           pond_target_cents?: number
+          pool_start_cents?: number | null
           timezone?: string
           updated_at?: string | null
           user_id: string
@@ -627,7 +631,9 @@ export type Database = {
           currency?: string
           display_name?: string | null
           onboarding_step?: number
+          plan_start_date?: string | null
           pond_target_cents?: number
+          pool_start_cents?: number | null
           timezone?: string
           updated_at?: string | null
           user_id?: string
