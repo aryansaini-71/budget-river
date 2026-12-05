@@ -42,8 +42,10 @@ CTA: **Build my plan →**
 ### 3. Income
 Fields:
 - Take-home amount per paycheck (after tax) — `amount_cents`
-- Frequency: weekly / bi-weekly / semi-monthly (1st & 15th) / monthly
-- Next payday (date)
+- Frequency: weekly / bi-weekly / semi-monthly / monthly
+- Semi-monthly only (required): "1st & 15th" or "15th & last day of the month" — `semimonthly_pattern` `1_15` | `15_last`. Pre-filled from the statement import
+- Next payday (date). Monthly and semi-monthly paydays that land on a Saturday or Sunday are paid the Friday before; weekly and bi-weekly follow this date
+- One paycheck paid on another day (e.g. a holiday)? Fixed later on the paycheck with **"Paid on a different day?"** (a paycheck override with a new date); no holiday calendar in v1
 - Which account it lands in (optional; links to step 5)
 - "Do you have a second income?" → add another (v1 supports multiple pay schedules)
 
@@ -92,4 +94,4 @@ Run the engine for the current month, render the river (`04`), confetti-free but
 ## Edge cases
 - Statement for a credit card (no income deposits): only fill expenses/debts.
 - User skips everything: river shows an empty riverbed with "Add your income to fill the river."
-- Pay frequency semi-monthly: treated as 2 base paychecks/month, never a bonus wave.
+- Pay frequency semi-monthly: treated as 2 base paychecks/month, never a bonus wave, even when a weekend move pulls a payday into the previous month.

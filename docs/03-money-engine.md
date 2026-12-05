@@ -31,7 +31,14 @@ interface EngineInput {
 `aprBps` = APR in basis points (20.99% → 2099).
 
 ## Step 1 — Paychecks in the month
-- Generate every payday in the month from each schedule's `anchorDate` + frequency. Apply `paycheckOverrides`.
+- Generate every payday in the month from each schedule's `anchorDate` + frequency:
+  - weekly / biweekly: every 7 / 14 days from `anchorDate`, as they fall (weekends included).
+  - semimonthly: `semimonthlyPattern` `1_15` (1st and 15th, the default) or `15_last` (15th and the last day).
+  - monthly: the anchor's day, clamped to short months.
+  - **Monthly and semimonthly paydays on a Saturday or Sunday move to the Friday before.** No holiday calendar in v1.
+- Apply `paycheckOverrides`, matched by the paycheck's **normal date** (its scheduled day before any weekend move): a different `amountCents`, and/or `newDate` = the day the money arrives ("Paid on a different day?").
+- A moved paycheck still belongs to its normal month, with the same base/bonus position. The plan credits it on the day it's paid, kept inside the month: paid in the previous month → credited on the 1st (pool simulation); paid after the month ends → credited on the last day. `PaycheckPlan.date` is the credited day, `paidDate` the real one.
+  - Examples: Feb 2027 `15_last` → Feb 15 and Feb 26 (the 28th is a Sunday). May 2027 `1_15` → May 1 is a Saturday, paid Apr 30, still May's first base paycheck, credited May 1. Weekly, Good Friday Mar 26 2027 moved to Thu Mar 25 with an override.
 - **Base count** per schedule: weekly 4 · biweekly 2 · semimonthly 2 · monthly 1.
 - Paydays beyond the base count in a month are **bonus paychecks** (the later ones). Semimonthly and monthly never have bonus paychecks.
 
