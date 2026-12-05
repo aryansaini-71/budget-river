@@ -59,7 +59,7 @@ export async function recomputeMonthPlan(supabase: Db, userId: string, now: Date
   return plans[last];
 }
 
-async function loadPlanRows(supabase: Db, userId: string): Promise<PlanRows & { timezone: string }> {
+export async function loadPlanRows(supabase: Db, userId: string): Promise<PlanRows & { timezone: string }> {
   const [profile, paySchedules, paycheckOverrides, bills, essentials, debts, savingsGoals, pond, allocationOverrides] =
     await Promise.all([
       supabase

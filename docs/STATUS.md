@@ -3,7 +3,7 @@
 _Updated by Builder Claude at the end of every session._
 
 **Current milestone:** M2 — Database + manual onboarding (in progress, branch `m2-db`)
-**Last updated:** 2026-12-04 by Builder (session 1, continued)
+**Last updated:** 2026-12-04 by Builder (session 1, continued; M2 built)
 **Live:** https://budget-river.vercel.app (Vercel, deploys from `main`)
 
 ## Done
@@ -67,7 +67,10 @@ _Updated by Builder Claude at the end of every session._
 - Advisors: no performance warnings; 2 accepted security warnings (the two balance RPCs are SECURITY DEFINER by design); leaked-password protection is off (Aryan, optional)
 - `src/lib/db/types.ts` generated (`pnpm db:types`)
 - Planner update 10 applied: lock-down tests for the balance functions (B with A's ids fails and changes nothing; anon blocked; catalog checks); `movements.balance_after_cents` on corrections; engine: semi-monthly `1_15` / `15_last`, weekend paydays → Friday before, "Paid on a different day?" (`newDate`; branch `engine-paydays`, merged into `m2-db`); schema: `semimonthly_pattern`, override `new_date`. 7 migrations applied; `pnpm test` 129, `pnpm test:db` 31 green
-- Next: part C (`buildEngineInput` + server action → `month_plans`), then part D (onboarding steps 3–7, plain list on /river)
+- **Part C done:** `src/lib/plan/` — `buildEngineInput` (pure; worked-example rows give the identical plan), `planThrough` (carry from the last saved plan, setup month from `profiles.plan_start_date`), `recomputeMonthPlan` → `month_plans` (ended months frozen). New `profiles.plan_start_date` / `pool_start_cents`
+- **Part D done:** onboarding steps 3–7 at `/onboarding/*` (react-hook-form + shared Zod schemas, card → debt link, drag order with snowball/avalanche chips and an in-browser comparison, pool pre-fill, bills-bigger-than-income warning); /river shows the month plan as a plain list (debt-free month, warnings, per-paycheck channels)
+- Tests: `pnpm test` 152, `pnpm test:db` 34, `pnpm test:e2e` 4 (new: the whole onboarding flow with a throwaway user, no email)
+- **M2 done check is Aryan's:** enter your real income, bills and debts at /onboarding and check the list on /river
 
 ## Blockers
 - None

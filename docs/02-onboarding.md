@@ -85,6 +85,14 @@ Rows: name · type (credit card / car loan / student loan / personal loan / line
 ### 8. First river
 Run the engine for the current month, render the river (`04`), confetti-free but satisfying fill animation. Show 3 numbers: next payday, safe-to-spend this week, debt-free date.
 
+## As built (M2, Builder)
+- Routes `/onboarding/income`, `/expenses`, `/accounts`, `/debts`, `/start`; `/onboarding` resumes at `profiles.onboarding_step` (3–7; 8 = finished). Every step has **Back** and **Skip for now**; until step 7 is saved, /river shows "Unfinished setup".
+- Forms: react-hook-form + the Zod schemas in `src/lib/onboarding/schemas.ts`; the server actions validate again with the same schemas.
+- Step 5: a card or line of credit creates (or updates) its linked debt. Changing a balance that already exists (debt, yearly set-aside, pond) is saved through `correct_balance`, so it leaves a `balance_correction` movement with the note "Set during setup".
+- Step 6: the comparison runs the engine in the browser on the **saved** debts (new rows count after Continue).
+- Step 7 saves `profiles.pool_start_cents` and, the first time, `plan_start_date` = today (user's timezone) → the setup month; chequing is not stored. "Bills bigger than income" uses F vs average monthly income (weekly × 52/12, biweekly × 26/12, semi-monthly × 2).
+- Not built yet: "which account it lands in" / "paid from" selects, bill categories, steps 1–2 (statement import, M4).
+
 ## Validation rules
 - Amounts > 0 and < $1,000,000.
 - APR 0–60%.

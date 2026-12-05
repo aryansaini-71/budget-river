@@ -93,3 +93,13 @@ export function formatCAD(cents: number): string {
   const rest = (abs % 100).toString().padStart(2, "0");
   return `${sign}$${dollars}.${rest}`;
 }
+
+/** 123456 → "1234.56", 70000 → "700", null → "": a form field's starting value. */
+export function toDollarInput(cents: number | null): string {
+  if (cents === null) return "";
+  assertInt(cents, "cents");
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(cents);
+  const rest = abs % 100;
+  return `${sign}${Math.floor(abs / 100)}${rest ? `.${rest.toString().padStart(2, "0")}` : ""}`;
+}

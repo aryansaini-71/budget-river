@@ -83,3 +83,13 @@ describe("splitEvenly", () => {
     expect(splitEvenly(500, 0)).toEqual([]);
   });
 });
+
+describe("toDollarInput (form defaults)", () => {
+  it("cents → a plain amount a form field can hold", async () => {
+    const { toDollarInput } = await import("../money");
+    expect(toDollarInput(123456)).toBe("1234.56");
+    expect(toDollarInput(70000)).toBe("700");
+    expect(toDollarInput(5)).toBe("0.05");
+    expect(toDollarInput(null)).toBe("");
+  });
+});

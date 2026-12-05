@@ -19,9 +19,9 @@ Each milestone ends with something you can open on your phone. Don't start the n
 **Done when:** `pnpm test` runs the worked example and all edge cases.
 
 ## M2 — Database + manual onboarding
-- [ ] Migrations for all tables in `06` with RLS + RLS tests (incl. `movements` + balance-update RPC, default "General savings" goal on sign-up)
-- [ ] Onboarding steps 3–7 (forms, validation, card → debt link, drag order)
-- [ ] Save → build EngineInput from DB → run engine → store `month_plans`
+- [x] Migrations for all tables in `06` with RLS + RLS tests (incl. `movements` + balance-update RPC, default "General savings" goal on sign-up)
+- [x] Onboarding steps 3–7 (forms, validation, card → debt link, drag order)
+- [x] Save → build EngineInput from DB → run engine → store `month_plans`
 **Done when:** you can enter your real income, bills and debts and see engine output as a plain list.
 
 ## M3 — The river
