@@ -328,3 +328,27 @@ describe.skipIf(!hasDbEnv)("balance functions are locked down (hosted dev projec
     }
   });
 });
+
+describe.skipIf(!hasDbEnv)("pay schedule rules (hosted dev project)", () => {
+  let U: TestUser;
+  beforeAll(async () => {
+    U = await createTestUser("pay");
+  });
+  afterAll(async () => deleteTestUser(U));
+
+  it("semi-monthly needs a pattern; other frequencies can't have one", async () => {
+    const base = { name: "Job", amount_cents: 150000, anchor_date: "2027-01-15" };
+    expect((await U.client.from("pay_schedules").insert({ ...base, frequency: "semimonthly" })).error?.code).toBe("23514");
+    expect((await U.client.from("pay_schedules").insert({ ...base, frequency: "weekly", semimonthly_pattern: "1_15" })).error?.code).toBe("23514");
+    expect((await U.client.from("pay_schedules").insert({ ...base, frequency: "semimonthly", semimonthly_pattern: "15_last" })).error).toBeNull();
+  });
+
+  it("a paycheck override changes the amount, the day, or both", async () => {
+    const s = await U.client.from("pay_schedules").insert({ name: "W", amount_cents: 70000, frequency: "weekly", anchor_date: "2027-03-26" }).select("id").single();
+    const o = { schedule_id: s.data!.id };
+    expect((await U.client.from("paycheck_overrides").insert({ ...o, pay_date: "2027-03-19" })).error?.code).toBe("23514");
+    expect((await U.client.from("paycheck_overrides").insert({ ...o, pay_date: "2027-03-26", new_date: "2027-03-25" })).error).toBeNull();
+    expect((await U.client.from("paycheck_overrides").insert({ ...o, pay_date: "2027-04-02", amount_cents: 65000, new_date: "2027-04-01" })).error).toBeNull();
+    expect((await U.client.from("paycheck_overrides").insert({ ...o, pay_date: "2027-04-09", new_date: "2027-06-01" })).error?.code).toBe("23514");
+  });
+});

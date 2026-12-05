@@ -32,13 +32,15 @@ Conventions:
 | amount_cents | bigint | take-home |
 | frequency | text | weekly \| biweekly \| semimonthly \| monthly |
 | anchor_date | date | a known payday |
+| semimonthly_pattern | text null | `1_15` | `15_last`; required when frequency = semimonthly, null otherwise (check) |
 | account_id | uuid null fk accounts | |
 | active | bool | |
 
 ### paycheck_overrides
 | schedule_id | uuid fk | |
-| pay_date | date | unique (schedule_id, pay_date) |
-| amount_cents | bigint | |
+| pay_date | date | the **normal** payday (before any weekend move); unique (schedule_id, pay_date) |
+| amount_cents | bigint null | a different amount; null = the schedule's amount |
+| new_date | date null | "Paid on a different day?": when the money arrives; within 31 days of pay_date. Check: amount_cents or new_date is set |
 | received | bool | "Mark as received" |
 
 ### bills

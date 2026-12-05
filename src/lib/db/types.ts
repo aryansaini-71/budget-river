@@ -486,6 +486,7 @@ export type Database = {
           frequency: string
           id: string
           name: string
+          semimonthly_pattern: string | null
           updated_at: string | null
           user_id: string
         }
@@ -499,6 +500,7 @@ export type Database = {
           frequency: string
           id?: string
           name: string
+          semimonthly_pattern?: string | null
           updated_at?: string | null
           user_id?: string
         }
@@ -511,6 +513,7 @@ export type Database = {
           frequency?: string
           id?: string
           name?: string
+          semimonthly_pattern?: string | null
           updated_at?: string | null
           user_id?: string
         }
@@ -526,9 +529,10 @@ export type Database = {
       }
       paycheck_overrides: {
         Row: {
-          amount_cents: number
+          amount_cents: number | null
           created_at: string
           id: string
+          new_date: string | null
           pay_date: string
           received: boolean
           schedule_id: string
@@ -537,9 +541,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          amount_cents: number
+          amount_cents?: number | null
           created_at?: string
           id?: string
+          new_date?: string | null
           pay_date: string
           received?: boolean
           schedule_id: string
@@ -547,9 +552,10 @@ export type Database = {
           user_id?: string
         }
         Update: {
-          amount_cents?: number
+          amount_cents?: number | null
           created_at?: string
           id?: string
+          new_date?: string | null
           pay_date?: string
           received?: boolean
           schedule_id?: string
