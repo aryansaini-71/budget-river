@@ -51,6 +51,7 @@ Each milestone ends with something you can open on your phone. Don't start the n
 - [ ] PWA manifest, icons, service worker, install prompt
 - [ ] Accessibility pass (web-design-guidelines skill), reduced motion
 - [ ] Security review (Trail of Bits skills + Supabase advisors), rate limits, error states
+- [ ] Production project gets every migration, including `least_privilege_grants`; run the Supabase advisors (`supabase db advisors --remote`) on production before launch
 - [ ] Privacy page, delete account, data export
 - [ ] Own email sender for magic links (e.g. Resend) + a domain — **required before anyone but Aryan signs up** (Supabase's built-in sender is rate-limited)
 - [ ] Google sign-in (Google Cloud OAuth client)

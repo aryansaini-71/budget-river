@@ -86,7 +86,8 @@ One row per user: `balance_cents bigint` (changed only by `movements`).
 |---|---|---|
 | date | date | |
 | kind | text | `paycheck_received` \| `bill_paid` \| `debt_payment` \| `to_bill_set_aside` \| `to_savings` \| `to_pond` \| `from_pond` \| `from_savings` \| `balance_correction` |
-| amount_cents | bigint | always positive; `kind` gives the direction |
+| amount_cents | bigint | positive; `kind` gives the direction. Exception: `balance_correction` stores the signed difference new − old (positive = balance went up, negative = went down, never 0) |
+| balance_after_cents | bigint null | `balance_correction` rows only (required there, null elsewhere): the balance after the correction, for the audit trail |
 | schedule_id / pay_date | uuid null / date null | the paycheck it belongs to (planned allocation it fulfils) |
 | bill_id | uuid null fk bills | |
 | debt_id | uuid null fk debts | |
@@ -97,7 +98,7 @@ One row per user: `balance_cents bigint` (changed only by `movements`).
 
 Rules:
 - Insert a movement **and** update the matching balance (`debts.balance_cents`, `pond.balance_cents`, `savings_goals.saved_cents`, `bills.set_aside_cents`) **in one database transaction** (a Postgres function called via RPC). Never update those balances any other way.
-- `balance_correction` is for when the real balance differs (interest, card purchases): user taps "Update balance" and enters what their statement says; we store the difference. A debt hitting 0 sets `paid_off_at`.
+- `balance_correction` is for when the real balance differs (interest, card purchases): user taps "Update balance" and enters what their statement says; `correct_balance` takes the **new** balance and stores the signed difference (new − old) plus `balance_after_cents`. No change → no movement. A debt hitting 0 sets `paid_off_at`.
 - Yearly bills: each paycheck's set-aside is a `to_bill_set_aside` movement (raises `bills.set_aside_cents`); paying the bill is a `bill_paid` movement that takes the amount out of `set_aside_cents` (back to 0 when fully paid).
 - UI actions that create movements (M3): **Mark paycheck received**, **Mark bill paid**, **Mark debt payment sent** (pre-filled with the planned amount), **Move to savings / pond**. One-tap "Mark all as done for this paycheck".
 
@@ -161,7 +162,7 @@ Metadata only — **no file, no raw text**.
 - **Balances only through movements:** `debts.balance_cents`, `savings_goals.saved_cents`, `bills.set_aside_cents` and `pond.balance_cents` can be set on insert, but `authenticated` has no UPDATE grant on them (column-level grants). They change only through two RPCs, which insert the movement and update the balance in one transaction:
   - `apply_movement(kind, amount, date, debt/goal/bill/schedule ids, channel, pay_date, note, source)`: every kind except `balance_correction`. `from_pond` / `from_savings` can't go below 0. `debt_payment` floors at 0 and sets `paid_off_at`.
   - `correct_balance(target, id, new_balance, date, note)` ("Update balance"): stores the **signed** difference as `balance_correction` (the one exception to "amount always positive"), sets or clears `paid_off_at`.
-  - Both are `SECURITY DEFINER` with `search_path = ''`, check `auth.uid()` and that every referenced row is the caller's, and are executable by `authenticated` only.
+  - Both are `SECURITY DEFINER` (they skip RLS) with `search_path = ''` and schema-qualified names, check `auth.uid()` and that every referenced row (bill, debt, goal; the pond is always the caller's) is the caller's, and are executable by `authenticated` only (`revoke … from public, anon`). `tests/db` checks all of this, including the catalog settings and that B calling them with A's ids fails and changes nothing.
 - **`movements`:** users can only read; rows are written by the RPCs.
 - **Cross-user references:** FKs between user tables are composite `(x_id, user_id)`, so a row can't point at another user's account, schedule, bill, debt, goal or import.
 - **Sign-up:** a trigger (`private.handle_new_user`) creates the profile, the pond row and the default "General savings" goal (`rank 1000000`). Users can't insert or delete a default goal.

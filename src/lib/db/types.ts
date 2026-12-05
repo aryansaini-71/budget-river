@@ -392,6 +392,7 @@ export type Database = {
       movements: {
         Row: {
           amount_cents: number
+          balance_after_cents: number | null
           bill_id: string | null
           channel: string | null
           created_at: string
@@ -410,6 +411,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount_cents: number
+          balance_after_cents?: number | null
           bill_id?: string | null
           channel?: string | null
           created_at?: string
@@ -427,6 +429,7 @@ export type Database = {
         }
         Update: {
           amount_cents?: number
+          balance_after_cents?: number | null
           bill_id?: string | null
           channel?: string | null
           created_at?: string

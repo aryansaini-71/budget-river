@@ -2,7 +2,7 @@
 // (CLAUDE.md rule 3, docs/06 "RLS test"). Plus the rules that keep balances
 // changing only through movements.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { admin, anon, createTestUser, deleteTestUser, hasDbEnv, type TestUser } from "./helpers";
+import { admin, anon, createTestUser, dbQuery, deleteTestUser, hasDbEnv, type TestUser } from "./helpers";
 
 let A: TestUser;
 let B: TestUser;
@@ -191,10 +191,19 @@ describe.skipIf(!hasDbEnv)("sign-up defaults and balances (hosted dev project)",
       p_target: "debt", p_id: debt.data!.id, p_new_balance_cents: 2500, p_date: "2027-02-20", p_note: "card purchases",
     });
     expect(corr.error).toBeNull();
-    const mv = await C.client.from("movements").select("kind, amount_cents").eq("id", corr.data as string).single();
-    expect(mv.data).toEqual({ kind: "balance_correction", amount_cents: 2500 });
+    const mv = await C.client.from("movements").select("kind, amount_cents, balance_after_cents").eq("id", corr.data as string).single();
+    expect(mv.data).toEqual({ kind: "balance_correction", amount_cents: 2500, balance_after_cents: 2500 }); // went up: positive
+    const down = await C.client.rpc("correct_balance", { p_target: "debt", p_id: debt.data!.id, p_new_balance_cents: 2000, p_date: "2027-02-21" });
+    const mvDown = await C.client.from("movements").select("amount_cents, balance_after_cents").eq("id", down.data as string).single();
+    expect(mvDown.data).toEqual({ amount_cents: -500, balance_after_cents: 2000 }); // went down: negative
+    const up = await C.client.rpc("correct_balance", { p_target: "debt", p_id: debt.data!.id, p_new_balance_cents: 2500, p_date: "2027-02-22" });
+    expect(up.error).toBeNull();
+    const back = await C.client.rpc("correct_balance", { p_target: "debt", p_id: debt.data!.id, p_new_balance_cents: 2500, p_date: "2027-02-22" });
+    expect(back.data).toBeNull(); // no change → no movement
     const reopened = await C.client.from("debts").select("balance_cents, paid_off_at").eq("id", debt.data!.id).single();
     expect(reopened.data).toEqual({ balance_cents: 2500, paid_off_at: null });
+    const bad = await admin().from("movements").insert({ user_id: C.id, date: "2027-01-01", kind: "to_pond", amount_cents: 1, balance_after_cents: 1 });
+    expect(bad.error).not.toBeNull(); // balance_after_cents only on corrections
   });
 
   it("pond and savings: to / from, and never below 0", async () => {
@@ -229,6 +238,93 @@ describe.skipIf(!hasDbEnv)("sign-up defaults and balances (hosted dev project)",
       expect(steal.error).not.toBeNull();
     } finally {
       await deleteTestUser(other);
+    }
+  });
+});
+
+// Planner update 10: the two SECURITY DEFINER functions skip RLS, so they must
+// check ownership themselves, pin search_path and be callable by signed-in users only.
+describe.skipIf(!hasDbEnv)("balance functions are locked down (hosted dev project)", () => {
+  let A: TestUser;
+  let B: TestUser;
+  const ids: Record<string, string> = {};
+  const snapshot = async () => {
+    const db = admin();
+    const [debt, goal, bill, pond, moves] = await Promise.all([
+      db.from("debts").select("balance_cents").eq("id", ids.debt).single(),
+      db.from("savings_goals").select("saved_cents").eq("id", ids.goal).single(),
+      db.from("bills").select("set_aside_cents").eq("id", ids.bill).single(),
+      db.from("pond").select("balance_cents").eq("user_id", A.id).single(),
+      db.from("movements").select("id", { count: "exact", head: true }).in("user_id", [A.id, B.id]),
+    ]);
+    return { debt: debt.data, goal: goal.data, bill: bill.data, pond: pond.data, movements: moves.count };
+  };
+
+  beforeAll(async () => {
+    A = await createTestUser("a2");
+    B = await createTestUser("b2");
+    ids.debt = (await A.client.from("debts").insert({ name: "Card", kind: "credit_card", original_balance_cents: 50000, balance_cents: 50000, apr_bps: 1999, min_payment_cents: 2500, due_day: 5, rank: 1 }).select("id").single()).data!.id;
+    ids.goal = (await A.client.from("savings_goals").select("id").eq("is_default", true).single()).data!.id;
+    ids.bill = (await A.client.from("bills").insert({ name: "Insurance", amount_cents: 120000, frequency: "yearly", due_day: 15, due_month: 3 }).select("id").single()).data!.id;
+    await A.client.rpc("apply_movement", { p_kind: "to_pond", p_amount_cents: 5000, p_date: "2027-01-01" });
+    await A.client.rpc("apply_movement", { p_kind: "to_savings", p_amount_cents: 5000, p_date: "2027-01-01", p_goal_id: ids.goal });
+  });
+  afterAll(async () => {
+    await deleteTestUser(A);
+    await deleteTestUser(B);
+  });
+
+  it("B can't move money on A's debt, goal or bill, and nothing changes", async () => {
+    const before = await snapshot();
+    const calls = [
+      { p_kind: "debt_payment", p_debt_id: ids.debt },
+      { p_kind: "to_savings", p_goal_id: ids.goal },
+      { p_kind: "from_savings", p_goal_id: ids.goal },
+      { p_kind: "to_bill_set_aside", p_bill_id: ids.bill },
+      { p_kind: "bill_paid", p_bill_id: ids.bill },
+    ];
+    for (const c of calls) {
+      const r = await B.client.rpc("apply_movement", { ...c, p_amount_cents: 1000, p_date: "2027-01-10" });
+      expect(r.error?.code, c.p_kind).toBe("42501");
+    }
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("B can't correct A's balances; B's pond calls only touch B's own pond", async () => {
+    const before = await snapshot();
+    for (const [target, id] of [["debt", ids.debt], ["goal", ids.goal], ["bill_set_aside", ids.bill]]) {
+      const r = await B.client.rpc("correct_balance", { p_target: target, p_id: id, p_new_balance_cents: 0, p_date: "2027-01-10" });
+      expect(r.error?.code, target).toBe("42501");
+    }
+    // 'pond' ignores p_id and always means the caller's own pond.
+    const pond = await B.client.rpc("correct_balance", { p_target: "pond", p_id: ids.debt, p_new_balance_cents: 0, p_date: "2027-01-10" });
+    expect(pond.error).toBeNull();
+    expect(pond.data).toBeNull(); // B's pond was already 0
+    const fromPond = await B.client.rpc("apply_movement", { p_kind: "from_pond", p_amount_cents: 1000, p_date: "2027-01-10" });
+    expect(fromPond.error).not.toBeNull(); // B's pond is empty; A's 5000 is out of reach
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("signed-out callers can't run either function", async () => {
+    const a = await anon().rpc("apply_movement", { p_kind: "to_pond", p_amount_cents: 100, p_date: "2027-01-10" });
+    const c = await anon().rpc("correct_balance", { p_target: "pond", p_id: ids.debt, p_new_balance_cents: 0, p_date: "2027-01-10" });
+    expect(a.error?.code).toBe("42501");
+    expect(c.error?.code).toBe("42501");
+  });
+
+  it("catalog: SECURITY DEFINER, search_path = '', execute for authenticated only", () => {
+    const rows = dbQuery<{ proname: string; prosecdef: boolean; proconfig: string[] | null; acl: string[] }>(
+      "select p.proname, p.prosecdef, p.proconfig, coalesce(p.proacl::text[], '{}') as acl from pg_proc p " +
+        "join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' " +
+        "and p.proname in ('apply_movement', 'correct_balance') order by 1",
+    );
+    expect(rows.map((r) => r.proname)).toEqual(["apply_movement", "correct_balance"]);
+    for (const r of rows) {
+      expect(r.prosecdef).toBe(true);
+      expect(r.proconfig).toEqual(['search_path=""']);
+      expect(r.acl.some((e) => e.startsWith("authenticated=X"))).toBe(true);
+      expect(r.acl.some((e) => e.startsWith("anon="))).toBe(false);
+      expect(r.acl.some((e) => e.startsWith("="))).toBe(false); // no PUBLIC entry
     }
   });
 });

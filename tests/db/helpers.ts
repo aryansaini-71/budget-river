@@ -2,7 +2,11 @@
 // Created with the secret key (no emails sent), deleted afterwards; deleting a
 // user cascades to all of their rows.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { execSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -33,4 +37,23 @@ export async function createTestUser(label: string): Promise<TestUser> {
 
 export async function deleteTestUser(user: TestUser | undefined) {
   if (user) await admin().auth.admin.deleteUser(user.id);
+}
+
+/**
+ * Read-only SQL against the linked dev project through the Supabase CLI (for
+ * catalog checks the Data API can't do, e.g. function settings and grants).
+ */
+export function dbQuery<T>(sql: string): T[] {
+  const dir = mkdtempSync(join(tmpdir(), "br-sql-"));
+  const file = join(dir, "q.sql");
+  writeFileSync(file, sql);
+  try {
+    const out = execSync(`pnpm exec supabase db query --remote --read-only -o json -f "${file}"`, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return (JSON.parse(out) as { rows: T[] }).rows;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
