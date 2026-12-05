@@ -59,13 +59,14 @@ _Updated by Builder Claude at the end of every session._
    - D. Onboarding steps 3–7 (react-hook-form + Zod, validation rules from docs/02, card → debt link, drag order with snowball/avalanche chips + `compareStrategies`), then engine output as a plain list on /river
    - Done when: Aryan enters his real income, bills and debts and sees the engine output as a plain list
 
-## M2 progress (branch `m2-db`, not pushed)
+## M2 progress (branch `m2-db`, pushed for Planner review)
 - CLI logged in and linked to the dev project (`neuxbuiicopejamhbeig`); `SUPABASE_SECRET_KEY` in `.env.local`
 - **Parts A + B done:** 5 migrations **applied to the dev project**: core tables, movements + `apply_movement` / `correct_balance`, sign-up defaults trigger, import / spend tables, least-privilege grants. See docs/06 "As built"
 - **Security fix:** the dev project had Supabase's old default privileges (everything granted to `anon` / `authenticated`), which let a user edit balances directly. Fixed with the `least_privilege_grants` migration; tests now check it (docs/06)
 - RLS + RPC integration tests in `tests/db/`: `pnpm test:db` **25/25 green** against the dev project; throwaway users are deleted afterwards
 - Advisors: no performance warnings; 2 accepted security warnings (the two balance RPCs are SECURITY DEFINER by design); leaked-password protection is off (Aryan, optional)
 - `src/lib/db/types.ts` generated (`pnpm db:types`)
+- Planner update 10 applied: lock-down tests for the balance functions (B with A's ids fails and changes nothing; anon blocked; catalog checks); `movements.balance_after_cents` on corrections; engine: semi-monthly `1_15` / `15_last`, weekend paydays → Friday before, "Paid on a different day?" (`newDate`; branch `engine-paydays`, merged into `m2-db`); schema: `semimonthly_pattern`, override `new_date`. 7 migrations applied; `pnpm test` 129, `pnpm test:db` 31 green
 - Next: part C (`buildEngineInput` + server action → `month_plans`), then part D (onboarding steps 3–7, plain list on /river)
 
 ## Blockers
