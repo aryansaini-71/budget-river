@@ -45,7 +45,8 @@ export type MonthWarning =
   | { kind: "poolBuilding"; toGoCents: number }; // "Building your bills pool: $X to go"
 
 export interface PaycheckPlan {
-  date: ISODate;
+  date: ISODate; // the day the plan credits it (inside the month)
+  paidDate: ISODate; // when the money arrives: differs after a weekend move or "Paid on a different day?"
   scheduleId: string;
   kind: "base" | "bonus";
   amountCents: number; // P
@@ -275,6 +276,7 @@ function planMonthCore(input: EngineInput, reserveAdjust: Record<string, number>
 
     return {
       date: p.date,
+      paidDate: p.paidDate,
       scheduleId: p.scheduleId,
       kind: p.kind,
       amountCents: p.amountCents,
